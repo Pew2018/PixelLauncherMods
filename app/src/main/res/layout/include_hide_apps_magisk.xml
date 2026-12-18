@@ -35,6 +35,7 @@
             android:textAppearance="@style/TextAppearance.AppCompat.Small.PixelLauncherMods" />
 
         <com.google.android.material.button.MaterialButton
+            style="@style/Widget.Material3Expressive.Button"
             android:id="@+id/hide_apps_magisk_save"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"

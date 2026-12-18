@@ -91,6 +91,7 @@
     </ScrollView>
 
     <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
+        style="@style/Widget.Material3Expressive.ExtendedFloatingActionButton.Medium"
         android:id="@+id/app_editor_shortcut_fab"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"

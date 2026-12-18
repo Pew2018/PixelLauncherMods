@@ -41,6 +41,7 @@
             android:textColor="?android:textColorPrimary" />
 
         <com.google.android.material.button.MaterialButton
+            style="@style/Widget.Material3Expressive.Button"
             android:id="@+id/backup_restore_backup_close"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"

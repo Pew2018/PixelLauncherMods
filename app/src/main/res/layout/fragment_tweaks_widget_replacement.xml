@@ -60,6 +60,7 @@
         app:constraint_referenced_ids="tweaks_widget_replacement_recyclerview,tweaks_widget_replacement_save"/>
 
     <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
+        style="@style/Widget.Material3Expressive.ExtendedFloatingActionButton.Medium"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:id="@+id/tweaks_widget_replacement_save"
