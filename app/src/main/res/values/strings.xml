@@ -282,6 +282,8 @@
     <string name="restart_reason_package">%1s changed</string>
     <string name="restart_reason_restart">PL was killed / icon reset</string>
     <string name="restart_reason_config">icon config changed</string>
+    <string name="restart_reason_clock">clock or date changed</string>
+    <string name="restart_reason_dynamic_reapply">saved clock or calendar icon restored</string>
 
     <!-- Contributors: Translation Languages -->
     <string name="contributors_translators">Translators</string>

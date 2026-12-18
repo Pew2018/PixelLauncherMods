@@ -141,10 +141,32 @@ class GlideModule: AppGlideModule(), KoinComponent {
     }
 
     private fun getKeyForRemoteAppOptions(options: RemoteAppOptions): ObjectKey {
-        return if(options.remoteApp.type != RemoteApp.Type.NORMAL){
-            ObjectKey(UUID.randomUUID().toString()) //Don't cache dynamic icons
+        val remoteApp = options.remoteApp
+        return when(remoteApp.type) {
+            RemoteApp.Type.NORMAL -> ObjectKey(options)
+            RemoteApp.Type.CLOCK, RemoteApp.Type.CALENDAR -> {
+                if(hasStoredIconBytes(remoteApp)){
+                    ObjectKey(options)
+                }else{
+                    // Live clock/calendar must not be cached
+                    ObjectKey(UUID.randomUUID().toString())
+                }
+            }
+            else -> ObjectKey(UUID.randomUUID().toString())
+        }
+    }
+
+    // True when loadRemoteAppIconOptions will draw stored bytes instead of the live
+    // clock or calendar. Native loadIcon draws whenever icon is present (a mono
+    // request falls back to it). Legacy loadLegacyIcon keeps both layers in that blob.
+    private fun hasStoredIconBytes(remoteApp: RemoteApp): Boolean {
+        val nativeMonoIcons = remoteAppsRepository.areNativeThemedIconsSupported.value
+            ?: return false
+        val icon = remoteApp.icon
+        return if(nativeMonoIcons){
+            icon != null
         }else{
-            ObjectKey(options)
+            icon != null && icon.isNotEmpty()
         }
     }
 

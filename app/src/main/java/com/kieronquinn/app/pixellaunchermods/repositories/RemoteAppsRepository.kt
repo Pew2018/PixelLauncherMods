@@ -90,7 +90,7 @@ interface RemoteAppsRepository {
     val iconApplyProgress: StateFlow<IconApplyProgress?>
     fun recreateIcons(dynamicOnly: Boolean): Flow<Float?>
     suspend fun updateThemedIconsState()
-    suspend fun updateModifiedApps(isFromRestart: Boolean = false)
+    suspend fun updateModifiedApps(isFromRestart: Boolean = false): Boolean
     suspend fun updateShortcut(vararg shortcut: RemoteFavourite)
     suspend fun updateWidgets(widget: List<RemoteWidget>)
     suspend fun resetModifiedApp(componentName: String): RemoteApp?
@@ -323,18 +323,18 @@ class RemoteAppsRepositoryImpl(
         updateThemedIconsStateBus.emit(Unit)
     }
 
-    override suspend fun updateModifiedApps(isFromRestart: Boolean) {
-        withContext(Dispatchers.IO) {
+    override suspend fun updateModifiedApps(isFromRestart: Boolean): Boolean {
+        return withContext(Dispatchers.IO) {
             iconApplyProgress.emit(IconApplyProgress.ApplyingIcons)
             val cachedIconSize = settings.iconSize.get()
             val modifiedApps = getAllModifiedApps()
-            rootServiceRepository.runWithRootService {
+            val updated = rootServiceRepository.runWithRootService {
                 var iconSize = it.remoteIconSize
                 if (iconSize == -1) {
                     //Not yet set, try to use the cache if possible
                     if(!settings.iconSize.exists()) {
                         //We won't be able to apply as we don't have a size, abort until next time
-                        return@runWithRootService
+                        return@runWithRootService false
                     }
                     iconSize = cachedIconSize
                 }
@@ -344,8 +344,9 @@ class RemoteAppsRepositoryImpl(
                     isFromRestart,
                     iconSize
                 )
-            }
+            } ?: false
             iconApplyProgress.emit(null)
+            updated
         }
     }
 
@@ -498,8 +499,8 @@ class RemoteAppsRepositoryImpl(
                 emit(progress)
                 return@forEach
             }
-            if (remote.type != RemoteApp.Type.NORMAL) {
-                //Don't theme dynamic icons
+            if (remote.type == RemoteApp.Type.APP_SHORTCUT) {
+                //Don't theme shortcuts
                 progress += chunkedProgress
                 emit(progress)
                 return@forEach

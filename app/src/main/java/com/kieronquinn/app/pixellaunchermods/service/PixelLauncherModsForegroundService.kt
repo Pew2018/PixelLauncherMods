@@ -89,6 +89,12 @@ class PixelLauncherModsForegroundService : LifecycleService() {
 
     private val deferredRestart = MutableStateFlow<DeferredRestart?>(null)
 
+    /**
+     *  Set when a silent reapply wrote at least one row. The follow-up restart must
+     *  run once, and the next silent reapply must not schedule another.
+     */
+    private var dynamicIconReapplyRestart = false
+
     private val pixelLauncherForeground = remoteAppsRepository.onPixelLauncherForegroundStateChanged
         .stateIn(lifecycleScope, SharingStarted.Eagerly, false)
 
@@ -226,6 +232,7 @@ class PixelLauncherModsForegroundService : LifecycleService() {
         setupIconSizeChangedListener()
         setupIconConfigurationChangedListener()
         setupRestartBus()
+        setupClockOrDateChangedListener()
         setupIconPackChangeListener()
         setupNightModeChangedListener()
         setupIconApplyProgress()
@@ -276,10 +283,39 @@ class PixelLauncherModsForegroundService : LifecycleService() {
         }
     }
 
+    private fun setupClockOrDateChangedListener() = lifecycleScope.launchWhenCreated {
+        broadcastReceiverAsFlow(
+            Intent.ACTION_TIMEZONE_CHANGED,
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_DATE_CHANGED
+        ).collect {
+            // Pending restarts are a single StateFlow value. A second false while one
+            // is pending replaces it and does not stack restarts.
+            deferredRestart.emit(false, getString(R.string.restart_reason_clock))
+        }
+    }
+
     private fun setupRestartBus() = lifecycleScope.launchWhenCreated {
-        restartBus.collect {
-            remoteAppsRepository.updateModifiedApps(it)
+        restartBus.collect { isFromRestart ->
+            val updated = remoteAppsRepository.updateModifiedApps(isFromRestart)
             deferredRestart.emit(null)
+            if (isFromRestart && updated) {
+                // The launcher may have regenerated the clock or calendar into memory
+                // before this silent write. One more restart reloads the saved bytes.
+                // A later silent write that changes nothing must not schedule again.
+                dynamicIconReapplyRestart = true
+                deferredRestart.emit(false, getString(R.string.restart_reason_dynamic_reapply))
+            } else if (!isFromRestart && dynamicIconReapplyRestart) {
+                dynamicIconReapplyRestart = false
+                if (!updated) {
+                    // updateModifiedApps restarts only when a row changes. The silent
+                    // write already stored the bytes, so drop the in-memory cache.
+                    // DeferredRestartMode already allowed this pass.
+                    rootServiceRepository.runWithRootService {
+                        it.restartLauncherImmediately()
+                    }
+                }
+            }
         }
     }
 

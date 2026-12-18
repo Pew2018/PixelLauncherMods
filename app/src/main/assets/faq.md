@@ -65,10 +65,14 @@ this list, please see the XDA thread for more details.
 This is a restriction in the Pixel Launcher, and cannot be bypassed. App shortcut labels are reloaded
 with the launcher, and therefore changes do not persist.
 
-## Why can I not edit dynamic icons?
+## Can I replace Clock and Calendar icons?
 
-Dynamic icons are shown dynamically, loaded directly from the apps that use them. This makes it
-impossible to change the icons.
+Clock and Calendar icons can be replaced with a static icon, the same way as other apps.
+
+Until they are replaced, they are still drawn live from the Clock and Calendar apps. After
+replacement, the hands do not move and the date does not change.
+
+After a timezone or date change, Pixel Launcher Mods writes the saved icon back.
 
 ## Why do not all widgets work in the Search Box replacement option?
 

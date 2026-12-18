@@ -15,7 +15,7 @@ interface IPixelLauncherModsRootService {
     //Apps & Shortcuts
     ParceledListSlice<Bundle> loadDatabase(in ParceledListSlice<Bundle> modifiedApps);
     ParceledListSlice<Bundle> loadFavourites(boolean includeFolders);
-    void updateModifiedApps(in ParceledListSlice<Bundle> modifiedApps, boolean skipRestart, int iconSize);
+    boolean updateModifiedApps(in ParceledListSlice<Bundle> modifiedApps, boolean skipRestart, int iconSize);
     void updateFavourites(in ParceledListSlice<Bundle> favourites);
     void deleteEntryAndRestart(in String componentName);
     void setPixelLauncherRestartListener(in IPixelLauncherRestartListener listener);

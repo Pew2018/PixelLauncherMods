@@ -129,7 +129,6 @@ class AppEditorViewModelImpl(
     override fun onThemedIconClick() {
         viewModelScope.launch {
             val appEditorInfo = getCurrentEditorInfoOrNull() ?: return@launch
-            if(appEditorInfo.isDynamic()) return@launch
             navigation.navigate(AppEditorFragmentDirections.actionAppEditorFragmentToNavGraphIconPicker(
                 appEditorInfo.componentName, true
             ))
@@ -139,7 +138,6 @@ class AppEditorViewModelImpl(
     override fun onNormalIconClick() {
         viewModelScope.launch {
             val appEditorInfo = getCurrentEditorInfoOrNull() ?: return@launch
-            if(appEditorInfo.isDynamic()) return@launch
             navigation.navigate(AppEditorFragmentDirections.actionAppEditorFragmentToNavGraphIconPicker(
                 appEditorInfo.componentName, false
             ))

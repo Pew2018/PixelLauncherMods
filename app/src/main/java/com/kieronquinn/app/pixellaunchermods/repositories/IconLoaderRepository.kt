@@ -157,19 +157,22 @@ class IconLoaderRepositoryImpl(
     }
 
     override fun loadRemoteAppIconOptions(context: Context, remoteAppOptions: RemoteAppOptions, nativeMonoIcons: Boolean): Drawable? {
+        val storedIcon = if(nativeMonoIcons){
+            remoteAppOptions.remoteApp.loadIcon(context, remoteAppOptions.mono)
+        }else{
+            remoteAppOptions.remoteApp.loadLegacyIcon(context, remoteAppOptions.mono)
+        }
         return when(remoteAppOptions.remoteApp.type) {
-            RemoteApp.Type.NORMAL, RemoteApp.Type.APP_SHORTCUT -> {
-                if(nativeMonoIcons){
-                    remoteAppOptions.remoteApp.loadIcon(context, remoteAppOptions.mono)
-                }else{
-                    remoteAppOptions.remoteApp.loadLegacyIcon(context, remoteAppOptions.mono)
-                }
-            }
+            RemoteApp.Type.NORMAL, RemoteApp.Type.APP_SHORTCUT -> storedIcon
             RemoteApp.Type.CLOCK -> {
-                loadClockIcon(context, remoteAppOptions.remoteApp.componentName, remoteAppOptions.mono)
+                storedIcon ?: loadClockIcon(
+                    context, remoteAppOptions.remoteApp.componentName, remoteAppOptions.mono
+                )
             }
             RemoteApp.Type.CALENDAR -> {
-                loadCalendarDrawable(context, remoteAppOptions.remoteApp.componentName, remoteAppOptions.mono)
+                storedIcon ?: loadCalendarDrawable(
+                    context, remoteAppOptions.remoteApp.componentName, remoteAppOptions.mono
+                )
             }
         }
     }

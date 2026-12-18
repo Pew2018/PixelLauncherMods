@@ -147,7 +147,6 @@ class AppEditorFragment: BoundFragment<FragmentAppEditorBinding>(FragmentAppEdit
 
     private fun setupWithAppEditorInfo(appEditorInfo: AppEditorInfo, themedIconsEnabled: Boolean, nativeMonoIcons: Boolean) = with(binding) {
         appEditorEdit.setText(appEditorInfo.label, TextView.BufferType.EDITABLE)
-        val isIconDynamic = appEditorInfo.isDynamic()
         val hasThemedIcon = appEditorInfo.hasMonoIcon(nativeMonoIcons)
         val showThemedIcon = hasThemedIcon && themedIconsEnabled
         with(appEditorIconContainer){
@@ -166,7 +165,7 @@ class AppEditorFragment: BoundFragment<FragmentAppEditorBinding>(FragmentAppEdit
             appEditorLabelThemed.setText(themedLabel)
             appEditorThemed.isVisible = showThemedIcon && hasThemedIcon
             appEditorAddThemed.isVisible = themedIconsEnabled && !showThemedIcon
-            appEditorDynamicWarning.isVisible = isIconDynamic
+            appEditorDynamicWarning.isVisible = false
         }
         val remoteApp = appEditorInfo.toRemoteApp(nativeMonoIcons)
         glide.load(RemoteAppOptions(remoteApp, false))

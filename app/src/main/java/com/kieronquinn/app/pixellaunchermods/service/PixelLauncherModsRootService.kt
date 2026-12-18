@@ -372,25 +372,26 @@ class PixelLauncherModsRootServiceImpl: IPixelLauncherModsRootService.Stub() {
         return ParceledListSlice(icons)
     }
 
-    override fun updateModifiedApps(modifiedApps: ParceledListSlice<Bundle>, skipRestart: Boolean, iconSize: Int) {
+    override fun updateModifiedApps(modifiedApps: ParceledListSlice<Bundle>, skipRestart: Boolean, iconSize: Int): Boolean {
         val apps = modifiedApps.list.map {
             ModifiedRemoteApp(it)
         }
-        val remoteIconSize = getIconSize() ?: return
+        val remoteIconSize = getIconSize() ?: return false
         if(remoteIconSize != iconSize){
             runWithInterface(::serviceIconSizeChangedListener){
                 it.onIconSizeChanged(remoteIconSize)
             }
             //This will be re-called when the icons are sized correctly, so return for now
-            return
+            return false
         }
         val database = getIconsDatabase()
-        if(skipRestart){
+        val updated = if(skipRestart){
             database.performUpdateIfRequired(apps)
         }else{
             database.performUpdateAndRestartIfRequired(apps)
         }
         database.close()
+        return updated
     }
 
     override fun setPixelLauncherRestartListener(listener: IPixelLauncherRestartListener?) {
@@ -426,10 +427,12 @@ class PixelLauncherModsRootServiceImpl: IPixelLauncherModsRootService.Stub() {
         }
     }
 
-    private fun SQLiteDatabase.performUpdateAndRestartIfRequired(modifiedApps: List<ModifiedRemoteApp>) {
+    private fun SQLiteDatabase.performUpdateAndRestartIfRequired(modifiedApps: List<ModifiedRemoteApp>): Boolean {
         if(performUpdateIfRequired(modifiedApps)){
             restartPixelLauncher()
+            return true
         }
+        return false
     }
 
     private fun SQLiteDatabase.performUpdateIfRequired(modifiedApps: List<ModifiedRemoteApp>): Boolean {

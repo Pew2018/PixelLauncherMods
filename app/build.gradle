@@ -9,6 +9,8 @@ plugins {
 
 def tagName = '2.7'
 def tagCode = 270
+// CI passes -PreleaseAbi=arm64-v8a so the release APK only packages that ABI.
+def releaseAbi = project.findProperty("releaseAbi")
 
 def getKeystoreProperties() {
     def properties = new Properties()
@@ -47,6 +49,11 @@ android {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (releaseAbi) {
+                ndk {
+                    abiFilters releaseAbi
+                }
+            }
         }
         debug {
             minifyEnabled false
