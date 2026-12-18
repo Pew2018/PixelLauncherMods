@@ -15,7 +15,7 @@ import java.util.function.Supplier
 /**
  * Runs inside Pixel Launcher. Open and close animations draw a full-resolution icon from the
  * app package. When this app has stored a replacement, the animation uses the same home-screen
- * drawable so the icon keeps the home size while the existing scale animation still runs.
+ * drawable once, so the icon keeps the home size and soft shadow without stacking a second copy.
  */
 class PixelLauncherModsModule : XposedModule() {
 
@@ -51,13 +51,14 @@ class PixelLauncherModsModule : XposedModule() {
                     if (decision.log) {
                         val opening = field(chain.thisObject, "mIsOpening") as? Boolean
                         val clip = field(chain.thisObject, "mClipIconView") as? View
+                        val underlay = field(chain.thisObject, "mBtvDrawable") as? View
                         log(
                             Log.INFO,
                             TAG,
                             "anim opening=$opening incoming=$incoming result=${decision.reason} " +
                                 "bitmap=${decision.bitmap} windowTypes=${windowTypes(chain.thisObject)} " +
                                 "clipBg=${clip?.background?.javaClass?.name} " +
-                                "clipBounds=${clip?.background?.bounds} " +
+                                "btvBg=${underlay?.background?.javaClass?.name ?: "null"} " +
                                 "adaptive=${field(clip, "mIsAdaptiveIcon")}"
                         )
                     }
@@ -118,6 +119,9 @@ class PixelLauncherModsModule : XposedModule() {
             ?: return Decision(null, "no-home-drawable", log = clock, bitmap = bitmap)
         val args = chain.args.toTypedArray()
         args[0] = homeDrawable
+        // Close animations already put a home FastBitmapDrawable on mBtvDrawable. Keeping both
+        // stacks two soft shadows and makes the outer ring jump when the floating view is removed.
+        args[2] = null
         return Decision(
             args,
             "replaced drawable=${homeDrawable.javaClass.name}",
