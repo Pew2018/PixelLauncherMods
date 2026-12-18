@@ -42,12 +42,22 @@ class PixelLauncherModsModule : XposedModule() {
             .setId("plm-animation-icon")
             .intercept(object : XposedInterface.Hooker {
                 override fun intercept(chain: XposedInterface.Chain): Any? {
-                    val replacement = runCatching { replacementArgs(chain) }.getOrElse {
+                    val incoming = (chain.args.getOrNull(0) as? Drawable)?.javaClass?.name ?: "null"
+                    val decision = runCatching { replacementArgs(chain) }.getOrElse {
                         log(Log.WARN, TAG, "Animation icon replacement failed", it)
-                        null
+                        Decision(null, "exception", log = true)
                     }
-                    return if (replacement != null) {
-                        chain.proceed(replacement)
+                    if (decision.log) {
+                        val opening = field(chain.thisObject, "mIsOpening") as? Boolean
+                        log(
+                            Log.INFO,
+                            TAG,
+                            "anim opening=$opening incoming=$incoming result=${decision.reason} " +
+                                "bitmap=${decision.bitmap} windowTypes=${windowTypes(chain.thisObject)}"
+                        )
+                    }
+                    return if (decision.args != null) {
+                        chain.proceed(decision.args)
                     } else {
                         chain.proceed()
                     }
@@ -76,25 +86,66 @@ class PixelLauncherModsModule : XposedModule() {
         }
     }
 
-    private fun replacementArgs(chain: XposedInterface.Chain): Array<Any?>? {
-        val view = chain.thisObject ?: return null
-        val originalIcon = field(view, "mOriginalIcon") as? View ?: return null
-        val context = originalIcon.context ?: return null
-        val component = componentOf(originalIcon.tag) ?: return null
-        if (!AnimationIconConfig.matches(context, component)) return null
-        val bitmapInfo = field(originalIcon.tag, "bitmap") ?: return null
-        if (invoke(bitmapInfo, "isLowRes") as? Boolean == true) return null
-        val source = field(bitmapInfo, "icon") as? Bitmap ?: return null
-        if (source.isRecycled || source.width <= 1 || source.height <= 1) return null
-        val artwork = renderedIcon(source) ?: return null
+    private fun replacementArgs(chain: XposedInterface.Chain): Decision {
+        val view = chain.thisObject ?: return Decision(null, "no-view", log = true)
+        val originalIcon = field(view, "mOriginalIcon") as? View
+            ?: return Decision(null, "no-original-icon", log = true)
+        val context = originalIcon.context
+            ?: return Decision(null, "no-context", log = true)
+        val tag = originalIcon.tag
+        val component = componentOf(tag)
+        val clock = component?.flattenToString() == CLOCK_COMPONENT ||
+            component?.flattenToShortString() == CLOCK_COMPONENT
+        if (component == null) {
+            return Decision(null, "no-component tag=${tag?.javaClass?.name ?: "null"}", log = true)
+        }
+        if (!AnimationIconConfig.matches(context, component)) {
+            return Decision(null, "config-off-or-not-listed", log = clock)
+        }
+        val bitmapInfo = field(tag, "bitmap")
+            ?: return Decision(null, "no-bitmap-field", log = clock)
+        if (invoke(bitmapInfo, "isLowRes") as? Boolean == true) {
+            return Decision(null, "low-res", log = clock)
+        }
+        val source = field(bitmapInfo, "icon") as? Bitmap
+            ?: return Decision(null, "no-icon-bitmap", log = clock)
+        val bitmap = "config=${source.config} ${source.width}x${source.height} recycled=${source.isRecycled}"
+        if (source.isRecycled || source.width <= 1 || source.height <= 1) {
+            return Decision(null, "icon-unusable", log = clock, bitmap = bitmap)
+        }
+        val artwork = renderedIcon(source)
+            ?: return Decision(null, "copy-failed", log = clock, bitmap = bitmap)
         val adaptive = AdaptiveIconDrawable(
             BitmapDrawable(context.resources, artwork),
             ColorDrawable(Color.TRANSPARENT)
         )
         val args = chain.args.toTypedArray()
         args[0] = adaptive
-        return args
+        return Decision(
+            args,
+            "replaced bg=${adaptive.background?.javaClass?.name} fg=${adaptive.foreground?.javaClass?.name}",
+            log = clock,
+            bitmap = bitmap
+        )
     }
+
+    private fun windowTypes(view: Any?): String {
+        val launcher = field(view, "mLauncher") ?: return "no-launcher"
+        val manager = field(launcher, "mAppTransitionManager") ?: return "no-manager"
+        val listener = field(manager, "mStartingWindowListener") ?: return "no-listener"
+        val map = field(listener, "taskStartParams") as? Map<*, *> ?: return "no-map"
+        val types = map.values.mapNotNull { entry ->
+            field(entry, "windowType")?.toString()
+        }
+        return if (types.isEmpty()) "empty" else types.joinToString(",")
+    }
+
+    private data class Decision(
+        val args: Array<Any?>?,
+        val reason: String,
+        val log: Boolean,
+        val bitmap: String = "-"
+    )
 
     private fun renderedIcon(source: Bitmap): Bitmap? {
         val copy = source.copy(Bitmap.Config.ARGB_8888, false) ?: return null
@@ -136,5 +187,7 @@ class PixelLauncherModsModule : XposedModule() {
         private const val TAG = "PixelLauncherMods"
         private const val LAUNCHER_PACKAGE = "com.google.android.apps.nexuslauncher"
         private const val FLOATING_ICON_VIEW = "com.android.launcher3.views.FloatingIconView"
+        private const val CLOCK_COMPONENT =
+            "com.google.android.deskclock/com.android.deskclock.DeskClock"
     }
 }
