@@ -4,7 +4,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.BitmapDrawable
@@ -87,8 +86,7 @@ class PixelLauncherModsModule : XposedModule() {
         if (invoke(bitmapInfo, "isLowRes") as? Boolean == true) return null
         val source = field(bitmapInfo, "icon") as? Bitmap ?: return null
         if (source.isRecycled || source.width <= 1 || source.height <= 1) return null
-        val themed = field(field(view, "mIconLoadResult"), "isThemed") as? Boolean == true
-        val artwork = renderedIcon(bitmapInfo, context, themed, source) ?: return null
+        val artwork = renderedIcon(source) ?: return null
         val adaptive = AdaptiveIconDrawable(
             BitmapDrawable(context.resources, artwork),
             ColorDrawable(Color.TRANSPARENT)
@@ -98,29 +96,10 @@ class PixelLauncherModsModule : XposedModule() {
         return args
     }
 
-    private fun renderedIcon(
-        bitmapInfo: Any,
-        context: Context,
-        themed: Boolean,
-        fallback: Bitmap
-    ): Bitmap? {
-        val drawable = runCatching {
-            val newIcon = bitmapInfo.javaClass.methods.first { method ->
-                method.name == "newIcon" && method.parameterTypes.size == 3
-            }
-            newIcon.invoke(bitmapInfo, context, if (themed) 1 else 0, null) as? Drawable
-        }.getOrNull()
-        if (drawable == null) {
-            return fallback.copy(fallback.config ?: Bitmap.Config.ARGB_8888, false)
-        }
-        val width = drawable.intrinsicWidth.takeIf { it > 0 } ?: fallback.width
-        val height = drawable.intrinsicHeight.takeIf { it > 0 } ?: fallback.height
-        if (width <= 1 || height <= 1) return null
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        drawable.setBounds(0, 0, width, height)
-        drawable.draw(canvas)
-        return bitmap
+    private fun renderedIcon(source: Bitmap): Bitmap? {
+        val copy = source.copy(Bitmap.Config.ARGB_8888, false) ?: return null
+        if (copy.isRecycled || copy.width <= 1 || copy.height <= 1) return null
+        return copy
     }
 
     private fun componentOf(tag: Any?): ComponentName? {
