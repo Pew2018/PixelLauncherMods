@@ -3,11 +3,6 @@ package com.kieronquinn.app.pixellaunchermods.xposed
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.Color
-import android.graphics.drawable.AdaptiveIconDrawable
-import android.graphics.drawable.BitmapDrawable
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.util.Log
 import android.view.View
@@ -15,11 +10,12 @@ import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
 import io.github.libxposed.api.XposedModuleInterface.PackageReadyParam
 import java.lang.reflect.Method
+import java.util.function.Supplier
 
 /**
  * Runs inside Pixel Launcher. Open and close animations draw a full-resolution icon from the
- * app package. When this app has stored a replacement, that bitmap is used instead, wrapped so
- * the existing scale and clip animation still runs.
+ * app package. When this app has stored a replacement, the animation uses the same home-screen
+ * drawable so the icon keeps the home size while the existing scale animation still runs.
  */
 class PixelLauncherModsModule : XposedModule() {
 
@@ -47,20 +43,25 @@ class PixelLauncherModsModule : XposedModule() {
                         log(Log.WARN, TAG, "Animation icon replacement failed", it)
                         Decision(null, "exception", log = true)
                     }
-                    if (decision.log) {
-                        val opening = field(chain.thisObject, "mIsOpening") as? Boolean
-                        log(
-                            Log.INFO,
-                            TAG,
-                            "anim opening=$opening incoming=$incoming result=${decision.reason} " +
-                                "bitmap=${decision.bitmap} windowTypes=${windowTypes(chain.thisObject)}"
-                        )
-                    }
-                    return if (decision.args != null) {
+                    val result = if (decision.args != null) {
                         chain.proceed(decision.args)
                     } else {
                         chain.proceed()
                     }
+                    if (decision.log) {
+                        val opening = field(chain.thisObject, "mIsOpening") as? Boolean
+                        val clip = field(chain.thisObject, "mClipIconView") as? View
+                        log(
+                            Log.INFO,
+                            TAG,
+                            "anim opening=$opening incoming=$incoming result=${decision.reason} " +
+                                "bitmap=${decision.bitmap} windowTypes=${windowTypes(chain.thisObject)} " +
+                                "clipBg=${clip?.background?.javaClass?.name} " +
+                                "clipBounds=${clip?.background?.bounds} " +
+                                "adaptive=${field(clip, "mIsAdaptiveIcon")}"
+                        )
+                    }
+                    return result
                 }
             })
         deoptimizeCallers(classLoader, floatingIconView)
@@ -107,26 +108,30 @@ class PixelLauncherModsModule : XposedModule() {
         if (invoke(bitmapInfo, "isLowRes") as? Boolean == true) {
             return Decision(null, "low-res", log = clock)
         }
-        val source = field(bitmapInfo, "icon") as? Bitmap
+        val source = field(bitmapInfo, "icon") as? android.graphics.Bitmap
             ?: return Decision(null, "no-icon-bitmap", log = clock)
         val bitmap = "config=${source.config} ${source.width}x${source.height} recycled=${source.isRecycled}"
         if (source.isRecycled || source.width <= 1 || source.height <= 1) {
             return Decision(null, "icon-unusable", log = clock, bitmap = bitmap)
         }
-        val artwork = renderedIcon(source)
-            ?: return Decision(null, "copy-failed", log = clock, bitmap = bitmap)
-        val adaptive = AdaptiveIconDrawable(
-            BitmapDrawable(context.resources, artwork),
-            ColorDrawable(Color.TRANSPARENT)
-        )
+        val homeDrawable = homeDrawable(chain, context)
+            ?: return Decision(null, "no-home-drawable", log = clock, bitmap = bitmap)
         val args = chain.args.toTypedArray()
-        args[0] = adaptive
+        args[0] = homeDrawable
         return Decision(
             args,
-            "replaced bg=${adaptive.background?.javaClass?.name} fg=${adaptive.foreground?.javaClass?.name}",
+            "replaced drawable=${homeDrawable.javaClass.name}",
             log = clock,
             bitmap = bitmap
         )
+    }
+
+    private fun homeDrawable(chain: XposedInterface.Chain, context: Context): Drawable? {
+        val supplier = chain.args.getOrNull(2) as? Supplier<*> ?: return null
+        val supplied = supplier.get() as? Drawable ?: return null
+        val copy = supplied.constantState?.newDrawable(context.resources)?.mutate() ?: supplied.mutate()
+        copy.alpha = 255
+        return copy
     }
 
     private fun windowTypes(view: Any?): String {
@@ -146,12 +151,6 @@ class PixelLauncherModsModule : XposedModule() {
         val log: Boolean,
         val bitmap: String = "-"
     )
-
-    private fun renderedIcon(source: Bitmap): Bitmap? {
-        val copy = source.copy(Bitmap.Config.ARGB_8888, false) ?: return null
-        if (copy.isRecycled || copy.width <= 1 || copy.height <= 1) return null
-        return copy
-    }
 
     private fun componentOf(tag: Any?): ComponentName? {
         if (tag == null) return null
