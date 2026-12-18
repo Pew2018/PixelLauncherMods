@@ -435,6 +435,7 @@ class BackupRestoreRepositoryImpl(
             settings.deferredRestartMode.setIfExists(::deferredRestartMode)
             settings.autoIconPackOrder.setIfExists(::autoIconPackOrder)
             settings.hideClock.setIfExists(::hideClock)
+            settings.animationIcons.setIfExists(::animationIcons)
             settings.suppressShortcutChangeListener.setIfExists(::suppressShortcutChangeListener)
             settings.hiddenComponents.setIfExists(::hiddenComponents)
             settings.widgetReplacement.setIfExists(::widgetReplacement)
@@ -451,6 +452,7 @@ class BackupRestoreRepositoryImpl(
             settings.deferredRestartMode.setIfNotNull(::deferredRestartMode)
             settings.autoIconPackOrder.setIfNotNull(::autoIconPackOrder)
             settings.hideClock.setIfNotNull(::hideClock)
+            settings.animationIcons.setIfNotNull(::animationIcons)
             settings.suppressShortcutChangeListener.setIfNotNull(::suppressShortcutChangeListener)
         }
         val overlayActions = ArrayList<OverlayAction>()

@@ -68,6 +68,9 @@ class Backup {
         @SerializedName("hide_clock")
         var hideClock: Boolean? = null
 
+        @SerializedName("animation_icons")
+        var animationIcons: Boolean? = null
+
         @SerializedName("suppress_shortcut_listener")
         var suppressShortcutChangeListener: Boolean? = null
 

@@ -346,6 +346,7 @@ class RemoteAppsRepositoryImpl(
                 )
             } ?: false
             iconApplyProgress.emit(null)
+            syncAnimationIconOverride()
             updated
         }
     }
@@ -369,9 +370,11 @@ class RemoteAppsRepositoryImpl(
 
     override suspend fun resetModifiedApp(componentName: String): RemoteApp? {
         //Clear remote entry and restart Pixel Launcher
-        rootServiceRepository.runWithRootService {
+        val restarted = rootServiceRepository.runWithRootService {
             it.deleteEntryAndRestart(componentName)
-        } ?: return null
+        }
+        syncAnimationIconOverride()
+        if (restarted == null) return null
         return getRemoteApps(false).firstOrNull {
             it.componentName == componentName
         }
@@ -379,9 +382,11 @@ class RemoteAppsRepositoryImpl(
 
     override suspend fun resetModifiedShortcut(componentName: String): RemoteApp? {
         //Clear remote entry and restart Pixel Launcher
-        rootServiceRepository.runWithRootService {
+        val restarted = rootServiceRepository.runWithRootService {
             it.deleteEntryAndRestart(componentName)
-        } ?: return null
+        }
+        syncAnimationIconOverride()
+        if (restarted == null) return null
         return (getRemoteShortcuts().firstOrNull {
             it is Shortcut.AppShortcut && it.shortcut.componentName == componentName
         } as Shortcut.AppShortcut).shortcut
@@ -424,6 +429,7 @@ class RemoteAppsRepositoryImpl(
         }
         databaseRepository.clearAllIcons()
         settings.resetIcons()
+        syncAnimationIconOverride()
         rootServiceRepository.runWithRootService {
             it.uninstallOverlayUpdates()
             it.resetAllIcons(callback)
@@ -592,9 +598,32 @@ class RemoteAppsRepositoryImpl(
         }
     }
 
+    private suspend fun syncAnimationIconOverride() {
+        val enabled = settings.animationIcons.get()
+        val components = if (!enabled) {
+            emptyList()
+        } else {
+            databaseRepository.getAllModifiedApps().mapNotNull { app ->
+                if (app.icon == null && app.monoIcon == null && app.legacyIcon == null) {
+                    null
+                } else {
+                    app.componentName
+                }
+            }
+        }
+        rootServiceRepository.runWithRootService {
+            it.setAnimationIconOverride(enabled, components.toTypedArray())
+        }
+    }
+
     init {
         GlobalScope.launch {
             updateModifiedApps()
+        }
+        GlobalScope.launch {
+            settings.animationIcons.asFlow().drop(1).collect {
+                syncAnimationIconOverride()
+            }
         }
     }
 

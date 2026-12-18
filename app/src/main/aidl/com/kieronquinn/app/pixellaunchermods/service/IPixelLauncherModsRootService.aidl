@@ -46,6 +46,9 @@ interface IPixelLauncherModsRootService {
     //Widget replacement
     void setSearchWidgetPackageEnabled(boolean enabled);
 
+    //Animation icon override, read by the in-app Vector module
+    void setAnimationIconOverride(boolean enabled, in String[] components);
+
     //Reset
     void uninstallOverlayUpdates();
 

@@ -42,6 +42,9 @@ interface SettingsRepository {
     //Whether to hide the clock on the homescreen
     val hideClock: PixelLauncherModsSetting<Boolean>
 
+    //Whether replaced icons should stay in place during launcher open and close animations
+    val animationIcons: PixelLauncherModsSetting<Boolean>
+
     //Transparency of the recents view background colour
     val recentsBackgroundTransparency: PixelLauncherModsSetting<Float>
 
@@ -189,6 +192,8 @@ class SettingsRepositoryImpl(context: Context): SettingsRepository {
         private val DEFAULT_AUTO_ICON_PACK_ORDER = emptyList<String>()
         private const val KEY_HIDE_CLOCK = "hide_clock"
         private const val DEFAULT_HIDE_CLOCK = false
+        private const val KEY_ANIMATION_ICONS = "animation_icons"
+        private const val DEFAULT_ANIMATION_ICONS = false
         private const val KEY_RECENTS_BACKGOUND_TRANSPARENCY = "recents_background_transparency"
         private const val DEFAULT_RECENTS_BACKGROUND_TRANSPARENCY = 0f
         private const val KEY_TWEAKS_DISABLE_WALLPAPER_SCRIM = "tweaks_disable_wallpaper_scrim"
@@ -244,6 +249,12 @@ class SettingsRepositoryImpl(context: Context): SettingsRepository {
     override val hideClock: PixelLauncherModsSetting<Boolean> = PixelLauncherModsSettingImpl(
         KEY_HIDE_CLOCK,
         DEFAULT_HIDE_CLOCK,
+        SHARED_BOOLEAN
+    )
+
+    override val animationIcons: PixelLauncherModsSetting<Boolean> = PixelLauncherModsSettingImpl(
+        KEY_ANIMATION_ICONS,
+        DEFAULT_ANIMATION_ICONS,
         SHARED_BOOLEAN
     )
 

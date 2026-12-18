@@ -809,6 +809,40 @@ class PixelLauncherModsRootServiceImpl: IPixelLauncherModsRootService.Stub() {
         return OverlayInfo::class.java.getMethod("isEnabled").invoke(overlay) as Boolean
     }
 
+    override fun setAnimationIconOverride(enabled: Boolean, components: Array<String>?) {
+        val database = getIconsDatabase()
+        try {
+            database.execSQL(
+                "CREATE TABLE IF NOT EXISTS plm_animation_config (id INTEGER PRIMARY KEY, enabled INTEGER NOT NULL)"
+            )
+            database.execSQL(
+                "CREATE TABLE IF NOT EXISTS plm_animation_icons (componentName TEXT NOT NULL PRIMARY KEY)"
+            )
+            database.beginTransaction()
+            try {
+                database.delete("plm_animation_config", null, null)
+                database.insert("plm_animation_config", null, ContentValues().apply {
+                    put("id", 1)
+                    put("enabled", if (enabled) 1 else 0)
+                })
+                database.delete("plm_animation_icons", null, null)
+                if (enabled) {
+                    components?.forEach { component ->
+                        if (component.isNullOrBlank()) return@forEach
+                        database.insert("plm_animation_icons", null, ContentValues().apply {
+                            put("componentName", component)
+                        })
+                    }
+                }
+                database.setTransactionSuccessful()
+            } finally {
+                database.endTransaction()
+            }
+        } finally {
+            database.close()
+        }
+    }
+
     override fun setSearchWidgetPackageEnabled(enabled: Boolean) {
         val key: String
         val table: String

@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 abstract class TweaksViewModel: BaseSettingsViewModel() {
 
     abstract val hideClock: SettingsRepository.PixelLauncherModsSetting<Boolean>
+    abstract val animationIcons: SettingsRepository.PixelLauncherModsSetting<Boolean>
 
     abstract fun onWidgetResizeClicked()
     abstract fun onWidgetReplacementClicked()
@@ -33,6 +34,7 @@ class TweaksViewModelImpl(
 ): TweaksViewModel() {
 
     override val hideClock = settingsRepository.hideClock
+    override val animationIcons = settingsRepository.animationIcons
 
     override fun onWidgetResizeClicked() {
         viewModelScope.launch {

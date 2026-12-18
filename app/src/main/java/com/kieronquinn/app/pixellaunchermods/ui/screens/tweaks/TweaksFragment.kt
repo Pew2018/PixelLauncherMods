@@ -60,6 +60,12 @@ class TweaksFragment: BaseSettingsFragment(), CanShowSnackbar, ProvidesOverflow 
                 titleRes = R.string.tweaks_hide_clock,
                 contentRes = R.string.tweaks_hide_clock_content,
                 setting = viewModel.hideClock
+            ),
+            SettingsItem.Switch(
+                icon = R.drawable.ic_tweaks_animation_icons,
+                titleRes = R.string.tweaks_animation_icons,
+                contentRes = R.string.tweaks_animation_icons_content,
+                setting = viewModel.animationIcons
             )
         )
     }

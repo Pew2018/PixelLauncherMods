@@ -126,6 +126,7 @@ dependencies {
     ksp "androidx.room:room-compiler:$room_version"
 
     implementation 'org.lsposed.hiddenapibypass:hiddenapibypass:6.1'
+    compileOnly 'io.github.libxposed:api:102.0.0'
     implementation 'me.saket:better-link-movement-method:2.2.0'
     implementation 'com.github.jmartinesp:SpannedGridLayoutManager:3.0.2'
 
