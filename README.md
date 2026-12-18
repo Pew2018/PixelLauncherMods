@@ -1,8 +1,9 @@
 [![Pixel Launcher Mods](https://i.imgur.com/wLYsMxhl.png)](https://i.imgur.com/wLYsMxh.png)
 
-Pixel Launcher Mods is a root app for Android 12+ that enables you to add a number of features to the stock Pixel Launcher, without needing Xposed.
+Pixel Launcher Mods is a root app for Android 12+ that enables you to add a number of features to the stock Pixel Launcher. Icon, label, hiding, and widget changes do not need Xposed. Keeping a replaced icon during the open and close animations uses this same app as a Vector module (LSPosed API 102), not a separate module app.
 
 - Custom icons, including icon packs, adaptive icon packs and Lawnicons
+- Keep those replaced icons in place while the Pixel Launcher plays the open and close animations (Vector, LSPosed API 102)
 - Custom themed icons, add themed icons to apps that don't yet have them officially
 - Generate themed icons from supported normal icons
 - Replace Search Box with a widget of your choice

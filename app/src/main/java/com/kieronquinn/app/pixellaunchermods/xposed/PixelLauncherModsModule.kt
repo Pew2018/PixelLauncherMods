@@ -1,0 +1,196 @@
+package com.kieronquinn.app.pixellaunchermods.xposed
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.drawable.Drawable
+import android.util.Log
+import android.view.View
+import io.github.libxposed.api.XposedInterface
+import io.github.libxposed.api.XposedModule
+import io.github.libxposed.api.XposedModuleInterface.PackageReadyParam
+import java.lang.reflect.Method
+import java.util.function.Supplier
+
+/**
+ * Runs inside Pixel Launcher. Open and close animations draw a full-resolution icon from the
+ * app package. When this app has stored a replacement, the animation uses the same home-screen
+ * drawable once, so the icon keeps the home size and soft shadow without stacking a second copy.
+ */
+class PixelLauncherModsModule : XposedModule() {
+
+    override fun onPackageReady(param: PackageReadyParam) {
+        if (param.packageName != LAUNCHER_PACKAGE) return
+        runCatching { install(param.classLoader) }.onFailure {
+            log(Log.WARN, TAG, "Failed to install animation icon hook", it)
+        }
+    }
+
+    private fun install(classLoader: ClassLoader) {
+        val floatingIconView = classLoader.loadClass(FLOATING_ICON_VIEW)
+        val setIcon = floatingIconView.declaredMethods.first { method ->
+            method.name == "setIcon" &&
+                method.parameterTypes.size == 5 &&
+                Drawable::class.java.isAssignableFrom(method.parameterTypes[0])
+        }
+        setIcon.isAccessible = true
+        hook(setIcon)
+            .setId("plm-animation-icon")
+            .intercept(object : XposedInterface.Hooker {
+                override fun intercept(chain: XposedInterface.Chain): Any? {
+                    val incoming = (chain.args.getOrNull(0) as? Drawable)?.javaClass?.name ?: "null"
+                    val decision = runCatching { replacementArgs(chain) }.getOrElse {
+                        log(Log.WARN, TAG, "Animation icon replacement failed", it)
+                        Decision(null, "exception", log = true)
+                    }
+                    val result = if (decision.args != null) {
+                        chain.proceed(decision.args)
+                    } else {
+                        chain.proceed()
+                    }
+                    if (decision.log) {
+                        val opening = field(chain.thisObject, "mIsOpening") as? Boolean
+                        val clip = field(chain.thisObject, "mClipIconView") as? View
+                        val underlay = field(chain.thisObject, "mBtvDrawable") as? View
+                        log(
+                            Log.INFO,
+                            TAG,
+                            "anim opening=$opening incoming=$incoming result=${decision.reason} " +
+                                "bitmap=${decision.bitmap} windowTypes=${windowTypes(chain.thisObject)} " +
+                                "clipBg=${clip?.background?.javaClass?.name} " +
+                                "btvBg=${underlay?.background?.javaClass?.name ?: "null"} " +
+                                "adaptive=${field(clip, "mIsAdaptiveIcon")}"
+                        )
+                    }
+                    return result
+                }
+            })
+        deoptimizeCallers(classLoader, floatingIconView)
+    }
+
+    private fun deoptimizeCallers(classLoader: ClassLoader, floatingIconView: Class<*>) {
+        val names = listOf(
+            FLOATING_ICON_VIEW,
+            "com.android.quickstep.util.FloatingIconViewHelper",
+            "com.android.launcher3.views.FloatingIconView\$\$ExternalSyntheticLambda2",
+            "com.android.launcher3.views.FloatingIconView\$\$ExternalSyntheticLambda5",
+            "com.android.launcher3.views.FloatingIconView\$\$ExternalSyntheticLambda9"
+        )
+        names.forEach { name ->
+            val type = if (name == FLOATING_ICON_VIEW) {
+                floatingIconView
+            } else {
+                runCatching { classLoader.loadClass(name) }.getOrNull() ?: return@forEach
+            }
+            type.declaredMethods.forEach { method ->
+                runCatching { deoptimize(method) }
+            }
+        }
+    }
+
+    private fun replacementArgs(chain: XposedInterface.Chain): Decision {
+        val view = chain.thisObject ?: return Decision(null, "no-view", log = true)
+        val originalIcon = field(view, "mOriginalIcon") as? View
+            ?: return Decision(null, "no-original-icon", log = true)
+        val context = originalIcon.context
+            ?: return Decision(null, "no-context", log = true)
+        val tag = originalIcon.tag
+        val component = componentOf(tag)
+        val clock = component?.flattenToString() == CLOCK_COMPONENT ||
+            component?.flattenToShortString() == CLOCK_COMPONENT
+        if (component == null) {
+            return Decision(null, "no-component tag=${tag?.javaClass?.name ?: "null"}", log = true)
+        }
+        if (!AnimationIconConfig.matches(context, component)) {
+            return Decision(null, "config-off-or-not-listed", log = clock)
+        }
+        val bitmapInfo = field(tag, "bitmap")
+            ?: return Decision(null, "no-bitmap-field", log = clock)
+        if (invoke(bitmapInfo, "isLowRes") as? Boolean == true) {
+            return Decision(null, "low-res", log = clock)
+        }
+        val source = field(bitmapInfo, "icon") as? android.graphics.Bitmap
+            ?: return Decision(null, "no-icon-bitmap", log = clock)
+        val bitmap = "config=${source.config} ${source.width}x${source.height} recycled=${source.isRecycled}"
+        if (source.isRecycled || source.width <= 1 || source.height <= 1) {
+            return Decision(null, "icon-unusable", log = clock, bitmap = bitmap)
+        }
+        val homeDrawable = homeDrawable(chain, context)
+            ?: return Decision(null, "no-home-drawable", log = clock, bitmap = bitmap)
+        val args = chain.args.toTypedArray()
+        args[0] = homeDrawable
+        // Close animations already put a home FastBitmapDrawable on mBtvDrawable. Keeping both
+        // stacks two soft shadows and makes the outer ring jump when the floating view is removed.
+        args[2] = null
+        return Decision(
+            args,
+            "replaced drawable=${homeDrawable.javaClass.name}",
+            log = clock,
+            bitmap = bitmap
+        )
+    }
+
+    private fun homeDrawable(chain: XposedInterface.Chain, context: Context): Drawable? {
+        val supplier = chain.args.getOrNull(2) as? Supplier<*> ?: return null
+        val supplied = supplier.get() as? Drawable ?: return null
+        val copy = supplied.constantState?.newDrawable(context.resources)?.mutate() ?: supplied.mutate()
+        copy.alpha = 255
+        return copy
+    }
+
+    private fun windowTypes(view: Any?): String {
+        val launcher = field(view, "mLauncher") ?: return "no-launcher"
+        val manager = field(launcher, "mAppTransitionManager") ?: return "no-manager"
+        val listener = field(manager, "mStartingWindowListener") ?: return "no-listener"
+        val map = field(listener, "taskStartParams") as? Map<*, *> ?: return "no-map"
+        val types = map.values.mapNotNull { entry ->
+            field(entry, "windowType")?.toString()
+        }
+        return if (types.isEmpty()) "empty" else types.joinToString(",")
+    }
+
+    private data class Decision(
+        val args: Array<Any?>?,
+        val reason: String,
+        val log: Boolean,
+        val bitmap: String = "-"
+    )
+
+    private fun componentOf(tag: Any?): ComponentName? {
+        if (tag == null) return null
+        val target = invoke(tag, "getTargetComponent") as? ComponentName
+        if (target != null) return target
+        val intent = invoke(tag, "getIntent") as? Intent
+        return intent?.component
+    }
+
+    private fun field(target: Any?, name: String): Any? {
+        if (target == null) return null
+        var type: Class<*>? = target.javaClass
+        while (type != null) {
+            val field = runCatching { type.getDeclaredField(name) }.getOrNull()
+            if (field != null) {
+                field.isAccessible = true
+                return field.get(target)
+            }
+            type = type.superclass
+        }
+        return null
+    }
+
+    private fun invoke(target: Any, name: String): Any? {
+        val method: Method = target.javaClass.methods.firstOrNull { candidate ->
+            candidate.name == name && candidate.parameterTypes.isEmpty()
+        } ?: return null
+        method.isAccessible = true
+        return method.invoke(target)
+    }
+
+    private companion object {
+        private const val TAG = "PixelLauncherMods"
+        private const val LAUNCHER_PACKAGE = "com.google.android.apps.nexuslauncher"
+        private const val FLOATING_ICON_VIEW = "com.android.launcher3.views.FloatingIconView"
+        private const val CLOCK_COMPONENT =
+            "com.google.android.deskclock/com.android.deskclock.DeskClock"
+    }
+}

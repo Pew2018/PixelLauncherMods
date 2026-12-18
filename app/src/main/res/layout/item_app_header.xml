@@ -5,6 +5,7 @@
     android:layout_height="wrap_content">
 
     <com.google.android.material.button.MaterialButton
+            style="@style/Widget.Material3Expressive.Button"
         android:id="@+id/item_app_header_icon_pack"
         android:layout_gravity="center_horizontal"
         android:textAppearance="@style/TextAppearance.AppCompat.Small.PixelLauncherMods.Medium"

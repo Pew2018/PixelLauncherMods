@@ -85,6 +85,7 @@
         tools:listitem="@layout/item_auto_icon_pack" />
 
     <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
+        style="@style/Widget.Material3Expressive.ExtendedFloatingActionButton.Medium"
         android:id="@+id/auto_icon_pack_fab"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"

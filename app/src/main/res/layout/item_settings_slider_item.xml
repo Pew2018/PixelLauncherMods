@@ -51,6 +51,7 @@
 
         <com.google.android.material.slider.Slider
             android:id="@+id/item_settings_slider_slider"
+            style="@style/Widget.Material3Expressive.Slider.Medium"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/margin_8" />

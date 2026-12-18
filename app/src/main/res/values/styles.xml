@@ -1,20 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="TextAppearance.AppCompat.Small.PixelLauncherMods" parent="TextAppearance.AppCompat.Small">
+    <style name="TextAppearance.AppCompat.Small.PixelLauncherMods" parent="TextAppearance.Material3.BodyMedium">
         <item name="android:fontFamily">@font/google_sans_text</item>
     </style>
 
-    <style name="TextAppearance.AppCompat.Small.PixelLauncherMods.Medium" parent="TextAppearance.AppCompat.Small">
-        <item name="android:fontFamily">@font/google_sans_text</item>
-        <item name="android:textFontWeight">500</item>
-    </style>
-
-    <style name="TextAppearance.AppCompat.Medium.PixelLauncherMods" parent="TextAppearance.AppCompat.Medium">
+    <style name="TextAppearance.AppCompat.Small.PixelLauncherMods.Medium" parent="TextAppearance.Material3.BodyMedium">
         <item name="android:fontFamily">@font/google_sans_text</item>
         <item name="android:textFontWeight">500</item>
     </style>
 
-    <style name="TextAppearance.AppCompat.Large.PixelLauncherMods" parent="TextAppearance.AppCompat.Large">
+    <style name="TextAppearance.AppCompat.Medium.PixelLauncherMods" parent="TextAppearance.Material3.TitleMedium">
+        <item name="android:fontFamily">@font/google_sans_text</item>
+        <item name="android:textFontWeight">500</item>
+    </style>
+
+    <style name="TextAppearance.AppCompat.Large.PixelLauncherMods" parent="TextAppearance.Material3.TitleLarge">
         <item name="android:fontFamily">@font/google_sans_text</item>
         <item name="android:textFontWeight">500</item>
     </style>
@@ -23,7 +23,7 @@
         <item name="android:textFontWeight">400</item>
     </style>
 
-    <style name="TextAppearance.AppCompat.ExtraLarge.PixelLauncherMods" parent="TextAppearance.AppCompat.Large">
+    <style name="TextAppearance.AppCompat.ExtraLarge.PixelLauncherMods" parent="TextAppearance.Material3.HeadlineMedium">
         <item name="android:fontFamily">@font/google_sans_text_medium</item>
         <item name="android:textSize">32sp</item>
     </style>

@@ -74,6 +74,18 @@ replacement, the hands do not move and the date does not change.
 
 After a timezone or date change, Pixel Launcher Mods writes the saved icon back.
 
+## Can replaced icons stay during the open and close animations?
+
+Yes. Pixel Launcher Mods can keep the replaced icon on its home screen spot while those animations play. The system splash icon is left unchanged.
+
+This uses the same installed app as a Vector module. It is not a separate app. Vector needs to be compatible with LSPosed API 102.
+
+1. Open Tweaks and turn on Animation icons.
+2. In Vector, enable Pixel Launcher Mods. Its scope is the Pixel Launcher.
+3. Restart the Pixel Launcher once so Vector can load the module.
+
+Later icon changes are picked up without installing anything else. Turn the switch off to go back to the original animation icons.
+
 ## Why do not all widgets work in the Search Box replacement option?
 
 This is a restriction of the method used to replace Search Box, it does support some 
