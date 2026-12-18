@@ -22,9 +22,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - uses: android-actions/setup-android@v3
-
-      - name: Install SDK packages
-        run: sdkmanager --install "platforms;android-36" "build-tools;36.0.0"
+        with:
+          # The action's default list still includes the removed "tools" package.
+          packages: platform-tools platforms;android-36 build-tools;36.0.0
 
       - name: Assemble arm64 release
         run: ./gradlew :app:assembleRelease -PreleaseAbi=arm64-v8a --stacktrace
