@@ -16,6 +16,8 @@ import java.util.function.Supplier
  * Runs inside Pixel Launcher. Open and close animations draw a full-resolution icon from the
  * app package. When this app has stored a replacement, the animation uses the same home-screen
  * drawable once, so the icon keeps the home size and soft shadow without stacking a second copy.
+ * Replaced apps also skip the system starting window, because the splash screen would otherwise
+ * draw the app's original icon during a cold-start launch.
  */
 class PixelLauncherModsModule : XposedModule() {
 
@@ -66,31 +68,136 @@ class PixelLauncherModsModule : XposedModule() {
                 }
             })
 
-        val isDifferentFromAppIcon = floatingIconView.declaredMethods.firstOrNull { method ->
+        val differentHooked = installDifferentFromAppIconHook(floatingIconView)
+        val openPropertiesHooked = installAnimOpenPropertiesHook(classLoader)
+        val startingWindowHooked = installDisableStartingWindowHook(classLoader)
+        if (!differentHooked && !openPropertiesHooked && !startingWindowHooked) {
+            log(Log.WARN, TAG, "No animation icon entry point found, cold starts keep splash icons")
+        }
+        deoptimizeCallers(classLoader, floatingIconView)
+    }
+
+    private fun installDisableStartingWindowHook(classLoader: ClassLoader): Boolean {
+        val manager = runCatching {
+            classLoader.loadClass(QUICKSTEP_TRANSITION_MANAGER)
+        }.getOrNull() ?: return false
+        val method = manager.declaredMethods.firstOrNull { method ->
+            method.name == "getActivityLaunchOptions" &&
+                method.parameterTypes.size == 2 &&
+                View::class.java.isAssignableFrom(method.parameterTypes[0])
+        } ?: return false
+        method.isAccessible = true
+        hook(method)
+            .setId("plm-animation-icon-disable-starting-window")
+            .intercept(object : XposedInterface.Hooker {
+                override fun intercept(chain: XposedInterface.Chain): Any? {
+                    val result = chain.proceed()
+                    val view = chain.args.getOrNull(0) as? View
+                    if (result != null && view != null) {
+                        val replaced = runCatching {
+                            hasReplacementForLaunchView(view)
+                        }.getOrElse {
+                            log(Log.WARN, TAG, "Animation launch view check failed", it)
+                            false
+                        }
+                        if (replaced) {
+                            val options = field(result, "options")
+                            val disabled = runCatching {
+                                val setter = options?.javaClass?.getMethod(
+                                    "setDisableStartingWindow",
+                                    Boolean::class.javaPrimitiveType
+                                ) ?: return@runCatching false
+                                setter.isAccessible = true
+                                setter.invoke(options, true)
+                                true
+                            }.getOrElse {
+                                log(Log.WARN, TAG, "Failed to disable starting window", it)
+                                false
+                            }
+                            if (isClock(componentOf(view.tag))) {
+                                log(
+                                    Log.INFO,
+                                    TAG,
+                                    "anim launch options disableStartingWindow=$disabled"
+                                )
+                            }
+                        }
+                    }
+                    return result
+                }
+            })
+        return true
+    }
+
+    private fun installDifferentFromAppIconHook(floatingIconView: Class<*>): Boolean {
+        val method = floatingIconView.declaredMethods.firstOrNull { method ->
             method.name == "isDifferentFromAppIcon" &&
                 method.parameterTypes.isEmpty() &&
                 (method.returnType == Boolean::class.javaPrimitiveType ||
                     method.returnType == java.lang.Boolean::class.java)
-        }
-        if (isDifferentFromAppIcon == null) {
-            log(Log.WARN, TAG, "isDifferentFromAppIcon not found, cold starts keep splash icons")
-        } else {
-            isDifferentFromAppIcon.isAccessible = true
-            hook(isDifferentFromAppIcon)
-                .setId("plm-animation-icon-different")
-                .intercept(object : XposedInterface.Hooker {
-                    override fun intercept(chain: XposedInterface.Chain): Any? {
+        } ?: return false
+        method.isAccessible = true
+        hook(method)
+            .setId("plm-animation-icon-different")
+            .intercept(object : XposedInterface.Hooker {
+                override fun intercept(chain: XposedInterface.Chain): Any? {
+                    val replaced = runCatching {
+                        hasAnimationReplacement(chain.thisObject)
+                    }.getOrElse {
+                        log(Log.WARN, TAG, "Animation icon difference check failed", it)
+                        false
+                    }
+                    return if (replaced) true else chain.proceed()
+                }
+            })
+        return true
+    }
+
+    /**
+     * Pixel Launcher inlines FloatingIconView.isDifferentFromAppIcon() into
+     * QuickstepTransitionManager and builds AnimOpenProperties directly from
+     * IconLoadResult.isThemed. Hook the AnimOpenProperties constructor to pass true for
+     * replaced icons, so a cold start with a splash screen keeps the replaced icon visible.
+     */
+    private fun installAnimOpenPropertiesHook(classLoader: ClassLoader): Boolean {
+        val type = runCatching {
+            classLoader.loadClass(ANIM_OPEN_PROPERTIES)
+        }.getOrNull() ?: return false
+        val constructor = type.declaredConstructors.firstOrNull { constructor ->
+            constructor.parameterTypes.size == 8 &&
+                View::class.java.isAssignableFrom(constructor.parameterTypes[3]) &&
+                constructor.parameterTypes[6] == Boolean::class.javaPrimitiveType &&
+                constructor.parameterTypes[7] == Boolean::class.javaPrimitiveType
+        } ?: return false
+        constructor.isAccessible = true
+        hook(constructor)
+            .setId("plm-animation-icon-open-properties")
+            .intercept(object : XposedInterface.Hooker {
+                override fun intercept(chain: XposedInterface.Chain): Any? {
+                    val args = chain.args.toTypedArray()
+                    val hasSplashScreen = args.getOrNull(6) == true
+                    val differentFromAppIcon = args.getOrNull(7) == true
+                    if (hasSplashScreen && !differentFromAppIcon) {
                         val replaced = runCatching {
-                            hasAnimationReplacement(chain.thisObject)
+                            val view = args.getOrNull(3) as? View ?: return@runCatching false
+                            hasReplacementForLaunchView(view)
                         }.getOrElse {
-                            log(Log.WARN, TAG, "Animation icon difference check failed", it)
+                            log(Log.WARN, TAG, "Animation launch view check failed", it)
                             false
                         }
-                        return if (replaced) true else chain.proceed()
+                        if (replaced) {
+                            args[7] = true
+                            val component = (args.getOrNull(3) as? View)?.let { componentOf(it.tag) }
+                            if (isClock(component)) {
+                                log(Log.INFO, TAG, "anim open properties forcing replaced icon")
+                            }
+                            return chain.proceed(args)
+                        }
                     }
-                })
-        }
-        deoptimizeCallers(classLoader, floatingIconView)
+                    return chain.proceed()
+                }
+            })
+        return true
     }
 
     private fun deoptimizeCallers(classLoader: ClassLoader, floatingIconView: Class<*>) {
@@ -130,8 +237,7 @@ class PixelLauncherModsModule : XposedModule() {
             ?: return Decision(null, "no-context", log = true)
         val tag = originalIcon.tag
         val component = componentOf(tag)
-        val clock = component?.flattenToString() == CLOCK_COMPONENT ||
-            component?.flattenToShortString() == CLOCK_COMPONENT
+        val clock = isClock(component)
         if (component == null) {
             return Decision(null, "no-component tag=${tag?.javaClass?.name ?: "null"}", log = true)
         }
@@ -162,6 +268,18 @@ class PixelLauncherModsModule : XposedModule() {
             log = clock,
             bitmap = bitmap
         )
+    }
+
+    private fun hasReplacementForLaunchView(view: View): Boolean {
+        val context = view.context ?: return false
+        val tag = view.tag
+        val component = componentOf(tag) ?: return false
+        if (!AnimationIconConfig.matches(context, component)) return false
+        if (field(view, "mIcon") == null) return false
+        val bitmapInfo = field(tag, "bitmap") ?: return false
+        if (invoke(bitmapInfo, "isLowRes") as? Boolean == true) return false
+        val source = field(bitmapInfo, "icon") as? android.graphics.Bitmap ?: return false
+        return !source.isRecycled && source.width > 1 && source.height > 1
     }
 
     private fun hasAnimationReplacement(view: Any?): Boolean {
@@ -210,6 +328,11 @@ class PixelLauncherModsModule : XposedModule() {
         val bitmap: String = "-"
     )
 
+    private fun isClock(component: ComponentName?): Boolean {
+        return component?.flattenToString() == CLOCK_COMPONENT ||
+            component?.flattenToShortString() == CLOCK_COMPONENT
+    }
+
     private fun componentOf(tag: Any?): ComponentName? {
         if (tag == null) return null
         val target = invoke(tag, "getTargetComponent") as? ComponentName
@@ -246,6 +369,8 @@ class PixelLauncherModsModule : XposedModule() {
         private const val FLOATING_ICON_VIEW = "com.android.launcher3.views.FloatingIconView"
         private const val QUICKSTEP_TRANSITION_MANAGER =
             "com.android.launcher3.QuickstepTransitionManager"
+        private const val ANIM_OPEN_PROPERTIES =
+            "com.android.launcher3.QuickstepTransitionManager\$AnimOpenProperties"
         private const val CLOCK_COMPONENT =
             "com.google.android.deskclock/com.android.deskclock.DeskClock"
     }

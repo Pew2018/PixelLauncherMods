@@ -76,7 +76,7 @@ After a timezone or date change, Pixel Launcher Mods writes the saved icon back.
 
 ## Can replaced icons stay during the open and close animations?
 
-Yes. Pixel Launcher Mods can keep the replaced icon on its home screen spot while those animations play. The system splash icon is left unchanged.
+Yes. Pixel Launcher Mods can keep the replaced icon on its home screen spot while those animations play, including cold launches. For apps with a replaced icon, the system splash starting window is skipped so the open animation uses the replaced icon instead of the app's original splash icon.
 
 This uses the same installed app as a Vector module. It is not a separate app. Vector needs to be compatible with LSPosed API 102.
 
