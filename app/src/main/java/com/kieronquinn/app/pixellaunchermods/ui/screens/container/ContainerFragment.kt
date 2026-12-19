@@ -6,19 +6,15 @@ import android.os.Bundle
 import android.view.MenuInflater
 import android.view.View
 import androidx.activity.OnBackPressedCallback
-import androidx.coordinatorlayout.widget.CoordinatorLayout
+import androidx.appcompat.widget.PopupMenu
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
-import androidx.core.graphics.ColorUtils
-import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
-import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.NavHostFragment
-import androidx.navigation.ui.NavigationUI
-import com.google.android.material.elevation.ElevationOverlayProvider
 import com.google.android.material.snackbar.Snackbar
 import com.kieronquinn.app.pixellaunchermods.R
 import com.kieronquinn.app.pixellaunchermods.components.navigation.ContainerNavigation
@@ -33,11 +29,12 @@ import com.kieronquinn.app.pixellaunchermods.ui.base.LockCollapsed
 import com.kieronquinn.app.pixellaunchermods.ui.base.ProvidesBack
 import com.kieronquinn.app.pixellaunchermods.ui.base.ProvidesOverflow
 import com.kieronquinn.app.pixellaunchermods.ui.base.ProvidesTitle
+import com.kieronquinn.app.pixellaunchermods.ui.components.NavControllerComposeBottomBar
+import com.kieronquinn.app.pixellaunchermods.ui.components.PlmComposeTheme
 import com.kieronquinn.app.pixellaunchermods.utils.extensions.awaitPost
 import com.kieronquinn.app.pixellaunchermods.utils.extensions.collapsedState
 import com.kieronquinn.app.pixellaunchermods.utils.extensions.getRememberedAppBarCollapsed
 import com.kieronquinn.app.pixellaunchermods.utils.extensions.getTopFragment
-import com.kieronquinn.app.pixellaunchermods.utils.extensions.onApplyInsets
 import com.kieronquinn.app.pixellaunchermods.utils.extensions.onDestinationChanged
 import com.kieronquinn.app.pixellaunchermods.utils.extensions.onNavDestinationSelected
 import com.kieronquinn.app.pixellaunchermods.utils.extensions.onNavigationIconClicked
@@ -65,14 +62,10 @@ class ContainerFragment: BoundFragment<FragmentContainerBinding>(FragmentContain
         navHostFragment.navController
     }
 
-    private val elevationOverlayProvider by lazy {
-        ElevationOverlayProvider(requireContext())
-    }
-
-    private val headerBackground by lazy {
-        elevationOverlayProvider.compositeOverlayWithThemeSurfaceColorIfNeeded(
-            resources.getDimension(R.dimen.app_editor_header_elevation)
-        )
+    private val bottomBarMenu by lazy {
+        PopupMenu(requireContext(), binding.root).menu.also { menu ->
+            MenuInflater(requireContext()).inflate(R.menu.menu_bottom_nav, menu)
+        }
     }
 
     private val googleSansTextMedium by lazy {
@@ -109,27 +102,28 @@ class ContainerFragment: BoundFragment<FragmentContainerBinding>(FragmentContain
         setupAppBar()
         setupApplyState()
         setupUpdateSnackbar()
-        NavigationUI.setupWithNavController(binding.containerBottomNavigation, navController)
-        binding.containerBottomNavigation.setOnItemSelectedListener {  item ->
-            //Clear the back stack back to the root, to prevent going back between tabs
-            navController.popBackStack(R.id.nav_graph_main, false)
-            navController.onNavDestinationSelected(item)
-        }
         requireActivity().requestNotificationPermission()
     }
 
     private fun setupBottomNavigation() {
-        binding.containerBottomNavigation.onApplyInsets { view, insets ->
-            val bottomNavHeight = resources.getDimension(R.dimen.bottom_nav_height).toInt()
-            val bottomInsets = insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom
-            view.updateLayoutParams<CoordinatorLayout.LayoutParams> {
-                height = bottomNavHeight + bottomInsets
+        binding.containerBottomNavigation.setViewCompositionStrategy(
+            ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
+        )
+        binding.containerBottomNavigation.setContent {
+            PlmComposeTheme {
+                NavControllerComposeBottomBar(
+                    navController = navController,
+                    onDestinationSelected = ::onBottomBarDestinationSelected
+                )
             }
-            view.updatePadding(bottom = bottomInsets)
         }
-        binding.containerBottomNavigation.run {
-            setBackgroundColor(ColorUtils.setAlphaComponent(headerBackground, 235))
-        }
+    }
+
+    private fun onBottomBarDestinationSelected(destinationId: Int) {
+        val item = bottomBarMenu.findItem(destinationId) ?: return
+        //Clear the back stack back to the root, to prevent going back between tabs
+        navController.popBackStack(R.id.nav_graph_main, false)
+        navController.onNavDestinationSelected(item)
     }
 
     private fun setupCollapsingToolbar() = with(binding.containerCollapsingToolbar) {
