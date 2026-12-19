@@ -65,6 +65,31 @@ class PixelLauncherModsModule : XposedModule() {
                     return result
                 }
             })
+
+        val isDifferentFromAppIcon = floatingIconView.declaredMethods.firstOrNull { method ->
+            method.name == "isDifferentFromAppIcon" &&
+                method.parameterTypes.isEmpty() &&
+                (method.returnType == Boolean::class.javaPrimitiveType ||
+                    method.returnType == java.lang.Boolean::class.java)
+        }
+        if (isDifferentFromAppIcon == null) {
+            log(Log.WARN, TAG, "isDifferentFromAppIcon not found, cold starts keep splash icons")
+        } else {
+            isDifferentFromAppIcon.isAccessible = true
+            hook(isDifferentFromAppIcon)
+                .setId("plm-animation-icon-different")
+                .intercept(object : XposedInterface.Hooker {
+                    override fun intercept(chain: XposedInterface.Chain): Any? {
+                        val replaced = runCatching {
+                            hasAnimationReplacement(chain.thisObject)
+                        }.getOrElse {
+                            log(Log.WARN, TAG, "Animation icon difference check failed", it)
+                            false
+                        }
+                        return if (replaced) true else chain.proceed()
+                    }
+                })
+        }
         deoptimizeCallers(classLoader, floatingIconView)
     }
 
@@ -85,6 +110,15 @@ class PixelLauncherModsModule : XposedModule() {
             type.declaredMethods.forEach { method ->
                 runCatching { deoptimize(method) }
             }
+        }
+        // QuickstepTransitionManager reads isDifferentFromAppIcon() to decide whether the
+        // floating icon replaces the system splash icon. Deoptimize the caller so an inlined
+        // copy cannot skip the hook above.
+        runCatching {
+            val transitionManager = classLoader.loadClass(QUICKSTEP_TRANSITION_MANAGER)
+            transitionManager.declaredMethods
+                .filter { it.name.contains("getOpeningWindowAnimators") }
+                .forEach { method -> runCatching { deoptimize(method) } }
         }
     }
 
@@ -130,6 +164,23 @@ class PixelLauncherModsModule : XposedModule() {
         )
     }
 
+    private fun hasAnimationReplacement(view: Any?): Boolean {
+        if (field(view, "mIsOpening") != true) return false
+        val originalIcon = field(view, "mOriginalIcon") as? View ?: return false
+        val context = originalIcon.context ?: return false
+        val tag = originalIcon.tag
+        val component = componentOf(tag) ?: return false
+        if (!AnimationIconConfig.matches(context, component)) return false
+        val bitmapInfo = field(tag, "bitmap") ?: return false
+        if (invoke(bitmapInfo, "isLowRes") as? Boolean == true) return false
+        val source = field(bitmapInfo, "icon") as? android.graphics.Bitmap ?: return false
+        if (source.isRecycled || source.width <= 1 || source.height <= 1) return false
+        // setIcon() can only swap in the home drawable when the load result carries a supplier.
+        val loadResult = field(view, "mIconLoadResult")
+        val supplier = field(loadResult, "btvDrawable") as? Supplier<*> ?: return false
+        return runCatching { supplier.get() is Drawable }.getOrDefault(false)
+    }
+
     private fun homeDrawable(chain: XposedInterface.Chain, context: Context): Drawable? {
         val supplier = chain.args.getOrNull(2) as? Supplier<*> ?: return null
         val supplied = supplier.get() as? Drawable ?: return null
@@ -141,10 +192,13 @@ class PixelLauncherModsModule : XposedModule() {
     private fun windowTypes(view: Any?): String {
         val launcher = field(view, "mLauncher") ?: return "no-launcher"
         val manager = field(launcher, "mAppTransitionManager") ?: return "no-manager"
-        val listener = field(manager, "mStartingWindowListener") ?: return "no-listener"
-        val map = field(listener, "taskStartParams") as? Map<*, *> ?: return "no-map"
+        val map = field(manager, "mTaskStartParams") as? Map<*, *> ?: run {
+            val listener = field(manager, "mStartingWindowListener") ?: return "no-listener"
+            field(listener, "taskStartParams") as? Map<*, *> ?: return "no-map"
+        }
         val types = map.values.mapNotNull { entry ->
             field(entry, "windowType")?.toString()
+                ?: (entry as? android.util.Pair<*, *>)?.first?.toString()
         }
         return if (types.isEmpty()) "empty" else types.joinToString(",")
     }
@@ -190,6 +244,8 @@ class PixelLauncherModsModule : XposedModule() {
         private const val TAG = "PixelLauncherMods"
         private const val LAUNCHER_PACKAGE = "com.google.android.apps.nexuslauncher"
         private const val FLOATING_ICON_VIEW = "com.android.launcher3.views.FloatingIconView"
+        private const val QUICKSTEP_TRANSITION_MANAGER =
+            "com.android.launcher3.QuickstepTransitionManager"
         private const val CLOCK_COMPONENT =
             "com.google.android.deskclock/com.android.deskclock.DeskClock"
     }
