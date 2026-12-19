@@ -29,24 +29,27 @@
     </style>
 
     <style name="Widget.Material3.CardView.Filled.PixelLauncherMods" parent="Widget.Material3.CardView.Filled">
-        <item name="cardCornerRadius">16dp</item>
+        <item name="cardCornerRadius">@dimen/card_corner_radius</item>
     </style>
 
     <style name="Widget.Material3.TextInputLayout.OutlinedBox.PixelLauncherMods" parent="Widget.Material3.TextInputLayout.OutlinedBox">
-        <item name="boxCornerRadiusTopStart">@dimen/margin_16</item>
-        <item name="boxCornerRadiusTopEnd">@dimen/margin_16</item>
-        <item name="boxCornerRadiusBottomStart">@dimen/margin_16</item>
-        <item name="boxCornerRadiusBottomEnd">@dimen/margin_16</item>
+        <item name="boxCornerRadiusTopStart">20dp</item>
+        <item name="boxCornerRadiusTopEnd">20dp</item>
+        <item name="boxCornerRadiusBottomStart">20dp</item>
+        <item name="boxCornerRadiusBottomEnd">20dp</item>
         <item name="boxStrokeWidth">2dp</item>
     </style>
 
     <style name="Widget.Material3.Chip.Icon.PixelLauncherMods" parent="@style/Widget.Material3.Chip.Assist">
         <item name="chipIconVisible">true</item>
         <item name="chipStrokeColor">@android:color/transparent</item>
+        <item name="chipStrokeWidth">0dp</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.Material3.Corner.Full</item>
     </style>
 
     <style name="TextAppearance.Tabs" parent="TextAppearance.AppCompat.Small.PixelLauncherMods">
         <item name="android:textFontWeight">500</item>
     </style>
+
 
 </resources>

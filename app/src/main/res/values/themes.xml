@@ -12,12 +12,13 @@
         <item name="android:windowLightStatusBar">@bool/lightStatusNav</item>
         <item name="android:windowLightNavigationBar">@bool/lightStatusNav</item>
         <item name="extendedFloatingActionButtonStyle">@style/Widget.Material3Expressive.ExtendedFloatingActionButton.Medium</item>
+        <item name="linearProgressIndicatorStyle">@style/Widget.Material3Expressive.LinearProgressIndicator.Wavy</item>
     </style>
     <style name="Theme.PixelLauncherMods.Wallpaper" parent="Theme.PixelLauncherMods">
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowShowWallpaper">true</item>
     </style>
-    <style name="AppTheme.ThirdPartyLicences" parent="Theme.Material3.DayNight">
+    <style name="AppTheme.ThirdPartyLicences" parent="Theme.Material3Expressive.DayNight">
         <item name="actionBarStyle">@style/ThirdPartyLicencesToolbarTheme</item>
         <item name="android:windowBackground">@color/licenses_background</item>
         <item name="android:statusBarColor">@color/licenses_background</item>

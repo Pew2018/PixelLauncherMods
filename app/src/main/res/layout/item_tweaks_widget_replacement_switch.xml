@@ -1,17 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    xmlns:tools="http://schemas.android.com/tools">
+    android:minHeight="72dp"
+    android:background="?android:selectableItemBackground"
+    android:clickable="true"
+    android:focusable="true"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="@dimen/margin_16"
+    android:paddingEnd="@dimen/margin_16">
 
-    <com.kieronquinn.app.pixellaunchermods.ui.views.MonetSwitch
-        android:layout_width="match_parent"
+    <TextView
+        android:id="@+id/tweaks_widget_replacement_switch_label"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="@dimen/margin_16"
         android:layout_marginEnd="@dimen/margin_16"
-        android:layout_marginTop="@dimen/margin_16"
-        android:id="@+id/tweaks_widget_replacement_switch"
+        android:layout_weight="1"
         android:textAppearance="@style/TextAppearance.AppCompat.Medium.PixelLauncherMods"
-        tools:text="@string/tweaks_widget_replacement_switch"/>
+        android:textColor="?android:textColorPrimary"
+        tools:text="@string/tweaks_widget_replacement_switch" />
 
-</FrameLayout>
+    <com.google.android.material.materialswitch.MaterialSwitch
+        android:id="@+id/tweaks_widget_replacement_switch"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        app:showText="false" />
+
+</LinearLayout>

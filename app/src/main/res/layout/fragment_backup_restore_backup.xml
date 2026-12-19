@@ -21,13 +21,11 @@
             tools:src="@drawable/ic_check_circle"
             tools:visibility="visible" />
 
-        <com.google.android.material.progressindicator.LinearProgressIndicator
+        <com.google.android.material.loadingindicator.LoadingIndicator
+            style="@style/Widget.Material3.LoadingIndicator"
             android:id="@+id/backup_restore_backup_progress"
-            android:layout_width="200dp"
-            android:layout_height="wrap_content"
-            android:indeterminate="true"
-            app:trackCornerRadius="4dp"
-            app:trackThickness="8dp" />
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
 
         <TextView
             android:id="@+id/backup_restore_backup_title"

@@ -8,7 +8,7 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:layout_margin="@dimen/margin_16"
-        app:cardBackgroundColor="?colorSurfaceVariant"
+        app:cardBackgroundColor="?attr/colorSurfaceContainerHigh"
         style="@style/Widget.Material3.CardView.Filled.PixelLauncherMods">
 
         <LinearLayout
