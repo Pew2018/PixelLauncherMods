@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-class FloatingBottomBarTest {
+class ComposeBottomBarTest {
 
     private val apps = BottomBarDestination(1, 101, 201)
     private val shortcuts = BottomBarDestination(2, 102, 202)

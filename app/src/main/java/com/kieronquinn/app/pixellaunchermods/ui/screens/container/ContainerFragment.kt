@@ -29,7 +29,7 @@ import com.kieronquinn.app.pixellaunchermods.ui.base.LockCollapsed
 import com.kieronquinn.app.pixellaunchermods.ui.base.ProvidesBack
 import com.kieronquinn.app.pixellaunchermods.ui.base.ProvidesOverflow
 import com.kieronquinn.app.pixellaunchermods.ui.base.ProvidesTitle
-import com.kieronquinn.app.pixellaunchermods.ui.components.NavControllerFloatingNavigationBar
+import com.kieronquinn.app.pixellaunchermods.ui.components.NavControllerComposeBottomBar
 import com.kieronquinn.app.pixellaunchermods.ui.components.PlmComposeTheme
 import com.kieronquinn.app.pixellaunchermods.utils.extensions.awaitPost
 import com.kieronquinn.app.pixellaunchermods.utils.extensions.collapsedState
@@ -111,7 +111,7 @@ class ContainerFragment: BoundFragment<FragmentContainerBinding>(FragmentContain
         )
         binding.containerBottomNavigation.setContent {
             PlmComposeTheme {
-                NavControllerFloatingNavigationBar(
+                NavControllerComposeBottomBar(
                     navController = navController,
                     onDestinationSelected = ::onBottomBarDestinationSelected
                 )
