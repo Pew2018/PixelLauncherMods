@@ -10,16 +10,22 @@ import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
 import io.github.libxposed.api.XposedModuleInterface.PackageReadyParam
 import java.lang.reflect.Method
+import java.util.Collections
+import java.util.WeakHashMap
 import java.util.function.Supplier
 
 /**
  * Runs inside Pixel Launcher. Open and close animations draw a full-resolution icon from the
  * app package. When this app has stored a replacement, the animation uses the same home-screen
  * drawable once, so the icon keeps the home size and soft shadow without stacking a second copy.
- * Replaced apps also skip the system starting window, because the splash screen would otherwise
+ * Replaced apps also request a solid-color splash screen so the system starting window does not
  * draw the app's original icon during a cold-start launch.
  */
 class PixelLauncherModsModule : XposedModule() {
+
+    /** Launch options that need the solid-color splash style key injected into their bundle. */
+    private val solidSplashOptions =
+        Collections.synchronizedMap(WeakHashMap<Any, Boolean>())
 
     override fun onPackageReady(param: PackageReadyParam) {
         if (param.packageName != LAUNCHER_PACKAGE) return
@@ -70,14 +76,52 @@ class PixelLauncherModsModule : XposedModule() {
 
         val differentHooked = installDifferentFromAppIconHook(floatingIconView)
         val openPropertiesHooked = installAnimOpenPropertiesHook(classLoader)
-        val startingWindowHooked = installDisableStartingWindowHook(classLoader)
-        if (!differentHooked && !openPropertiesHooked && !startingWindowHooked) {
+        val splashBundleHooked = installSplashStyleBundleHook(classLoader)
+        val launchOptionsHooked = installLaunchOptionsHook(classLoader, splashBundleHooked)
+        if (!differentHooked && !openPropertiesHooked && !launchOptionsHooked) {
             log(Log.WARN, TAG, "No animation icon entry point found, cold starts keep splash icons")
         }
         deoptimizeCallers(classLoader, floatingIconView)
     }
 
-    private fun installDisableStartingWindowHook(classLoader: ClassLoader): Boolean {
+    private fun installSplashStyleBundleHook(classLoader: ClassLoader): Boolean {
+        val activityOptions = runCatching {
+            classLoader.loadClass(ACTIVITY_OPTIONS)
+        }.getOrNull() ?: return false
+        val toBundle = runCatching {
+            activityOptions.getDeclaredMethod("toBundle")
+        }.getOrNull() ?: return false
+        toBundle.isAccessible = true
+        hook(toBundle)
+            .setId("plm-animation-icon-splash-bundle")
+            .intercept(object : XposedInterface.Hooker {
+                override fun intercept(chain: XposedInterface.Chain): Any? {
+                    val bundle = chain.proceed() as? android.os.Bundle
+                    val clock = synchronized(solidSplashOptions) {
+                        solidSplashOptions.remove(chain.thisObject)
+                    }
+                    if (bundle != null && clock != null) {
+                        // ActivityOptions.toBundle() does not write SOLID_COLOR because its
+                        // value is 0. Add the key back so WindowManager skips the app icon in the
+                        // system splash screen instead of drawing the original icon.
+                        bundle.putInt(
+                            SPLASH_SCREEN_STYLE_KEY,
+                            SPLASH_SCREEN_STYLE_SOLID_COLOR
+                        )
+                        if (clock == true) {
+                            log(Log.INFO, TAG, "anim launch bundle applied solid splash style")
+                        }
+                    }
+                    return bundle
+                }
+            })
+        return true
+    }
+
+    private fun installLaunchOptionsHook(
+        classLoader: ClassLoader,
+        splashBundleHooked: Boolean
+    ): Boolean {
         val manager = runCatching {
             classLoader.loadClass(QUICKSTEP_TRANSITION_MANAGER)
         }.getOrNull() ?: return false
@@ -88,7 +132,7 @@ class PixelLauncherModsModule : XposedModule() {
         } ?: return false
         method.isAccessible = true
         hook(method)
-            .setId("plm-animation-icon-disable-starting-window")
+            .setId("plm-animation-icon-launch-options")
             .intercept(object : XposedInterface.Hooker {
                 override fun intercept(chain: XposedInterface.Chain): Any? {
                     val result = chain.proceed()
@@ -102,23 +146,50 @@ class PixelLauncherModsModule : XposedModule() {
                         }
                         if (replaced) {
                             val options = field(result, "options")
-                            val disabled = runCatching {
-                                val setter = options?.javaClass?.getMethod(
-                                    "setDisableStartingWindow",
-                                    Boolean::class.javaPrimitiveType
-                                ) ?: return@runCatching false
-                                setter.isAccessible = true
-                                setter.invoke(options, true)
-                                true
-                            }.getOrElse {
-                                log(Log.WARN, TAG, "Failed to disable starting window", it)
-                                false
+                            val clock = isClock(componentOf(view.tag))
+                            var handled = false
+                            if (splashBundleHooked && options != null) {
+                                handled = runCatching {
+                                    val setter = options.javaClass.getMethod(
+                                        "setSplashScreenStyle",
+                                        Int::class.javaPrimitiveType
+                                    )
+                                    setter.isAccessible = true
+                                    setter.invoke(options, SPLASH_SCREEN_STYLE_SOLID_COLOR)
+                                    true
+                                }.getOrElse {
+                                    log(Log.WARN, TAG, "Failed to set solid splash style", it)
+                                    false
+                                }
+                                if (handled) {
+                                    synchronized(solidSplashOptions) {
+                                        solidSplashOptions[options] = clock
+                                    }
+                                }
                             }
-                            if (isClock(componentOf(view.tag))) {
+                            var fallbackDisabled: Boolean? = null
+                            if (!handled && options != null) {
+                                // Fallback when the bundle hook is unavailable: skip the starting
+                                // window so the original splash icon is not shown.
+                                fallbackDisabled = runCatching {
+                                    val setter = options.javaClass.getMethod(
+                                        "setDisableStartingWindow",
+                                        Boolean::class.javaPrimitiveType
+                                    )
+                                    setter.isAccessible = true
+                                    setter.invoke(options, true)
+                                    true
+                                }.getOrElse {
+                                    log(Log.WARN, TAG, "Failed to disable starting window", it)
+                                    false
+                                }
+                            }
+                            if (clock) {
                                 log(
                                     Log.INFO,
                                     TAG,
-                                    "anim launch options disableStartingWindow=$disabled"
+                                    "anim launch options solidSplash=$handled " +
+                                        "disableStartingWindow=$fallbackDisabled"
                                 )
                             }
                         }
@@ -371,6 +442,9 @@ class PixelLauncherModsModule : XposedModule() {
             "com.android.launcher3.QuickstepTransitionManager"
         private const val ANIM_OPEN_PROPERTIES =
             "com.android.launcher3.QuickstepTransitionManager\$AnimOpenProperties"
+        private const val ACTIVITY_OPTIONS = "android.app.ActivityOptions"
+        private const val SPLASH_SCREEN_STYLE_KEY = "android.activity.splashScreenStyle"
+        private const val SPLASH_SCREEN_STYLE_SOLID_COLOR = 0
         private const val CLOCK_COMPONENT =
             "com.google.android.deskclock/com.android.deskclock.DeskClock"
     }
