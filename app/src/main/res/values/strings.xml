@@ -95,7 +95,7 @@
     <string name="tweaks_hide_clock">Hide Clock</string>
     <string name="tweaks_hide_clock_content">Hide the clock from the status bar when the Pixel Launcher is showing.\n<b>Note: This will also apply in the recent apps screen, as it is handled by the Pixel Launcher.</b></string>
     <string name="tweaks_animation_icons">Animation icons</string>
-    <string name="tweaks_animation_icons_content">Keep replaced icons in place during the open and close animations. Enable Pixel Launcher Mods in Vector (LSPosed API 102), then restart the Pixel Launcher once. This app is the module.</string>
+    <string name="tweaks_animation_icons_content">Keep replaced icons in place during the open and close animations, including cold launches. Enable Pixel Launcher Mods in Vector (LSPosed API 102) with both Pixel Launcher and SystemUI in scope, then restart both once. This app is the module.</string>
     <string name="hide_apps_loading">Loading…</string>
     <string name="hide_apps_magisk_title">Magisk Module Required</string>
     <string name="hide_apps_magisk_content">The Pixel Launcher Mods Magisk module is required for this option.\n\nTo install the module, first save the module using the button below, then use the <b>Install from storage</b> option in Magisk to install it, and reboot your device.</string>

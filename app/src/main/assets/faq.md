@@ -76,13 +76,13 @@ After a timezone or date change, Pixel Launcher Mods writes the saved icon back.
 
 ## Can replaced icons stay during the open and close animations?
 
-Yes. Pixel Launcher Mods can keep the replaced icon on its home screen spot while those animations play, including cold launches. For apps with a replaced icon, the system splash screen uses a solid color without the app icon, so the open animation uses the replaced icon instead of the app's original splash icon.
+Yes. Pixel Launcher Mods can keep the replaced icon on its home screen spot while those animations play, including cold launches. The module runs in both Pixel Launcher and SystemUI: SystemUI draws the splash screen with the replaced icon, so the original open animation stays unchanged while showing the custom icon instead of the app's original one.
 
 This uses the same installed app as a Vector module. It is not a separate app. Vector needs to be compatible with LSPosed API 102.
 
 1. Open Tweaks and turn on Animation icons.
-2. In Vector, enable Pixel Launcher Mods. Its scope is the Pixel Launcher.
-3. Restart the Pixel Launcher once so Vector can load the module.
+2. In Vector, enable Pixel Launcher Mods and make sure its scope includes both the Pixel Launcher and SystemUI (add SystemUI to the scope if it was enabled before this update).
+3. Restart SystemUI (or reboot once) and restart the Pixel Launcher so Vector can load the module in both processes.
 
 Later icon changes are picked up without installing anything else. Turn the switch off to go back to the original animation icons.
 

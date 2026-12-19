@@ -44,6 +44,7 @@ import com.kieronquinn.app.pixellaunchermods.utils.extensions.firstNotNull
 import com.kieronquinn.app.pixellaunchermods.utils.extensions.loadLibrary
 import com.kieronquinn.app.pixellaunchermods.utils.extensions.map
 import com.kieronquinn.app.pixellaunchermods.utils.widget.ProxyAppWidgetService
+import com.kieronquinn.app.pixellaunchermods.xposed.AnimationIconSnapshot
 import com.topjohnwu.superuser.internal.Utils
 import com.topjohnwu.superuser.ipc.RootService
 import kotlinx.coroutines.Dispatchers
@@ -838,8 +839,46 @@ class PixelLauncherModsRootServiceImpl: IPixelLauncherModsRootService.Stub() {
             } finally {
                 database.endTransaction()
             }
+            publishAnimationIconSnapshot(database, enabled, components)
         } finally {
             database.close()
+        }
+    }
+
+    /**
+     * Publishes replaced icon PNGs where the SystemUI Xposed hook can read them, so the system
+     * splash screen shows the replaced icon during cold-start animations.
+     */
+    private fun publishAnimationIconSnapshot(
+        database: SQLiteDatabase,
+        enabled: Boolean,
+        components: Array<String>?
+    ) {
+        runCatching {
+            val directory = File(AnimationIconSnapshot.DIRECTORY)
+            if (!directory.exists() && !directory.mkdirs()) return@runCatching
+            directory.setWritable(true, true)
+            directory.setReadable(true, false)
+            directory.setExecutable(true, false)
+            directory.listFiles()?.forEach { it.delete() }
+            if (!enabled || components == null) return@runCatching
+            components.forEach { component ->
+                if (component.isBlank()) return@forEach
+                val cursor = database.rawQuery(
+                    "SELECT icon FROM icons WHERE componentName = ? AND icon IS NOT NULL LIMIT 1",
+                    arrayOf(component)
+                )
+                val bytes = try {
+                    if (cursor.moveToFirst()) cursor.getBlob(0) else null
+                } finally {
+                    cursor.close()
+                }
+                if (bytes != null && bytes.isNotEmpty()) {
+                    val file = AnimationIconSnapshot.fileFor(component)
+                    file.writeBytes(bytes)
+                    file.setReadable(true, false)
+                }
+            }
         }
     }
 
