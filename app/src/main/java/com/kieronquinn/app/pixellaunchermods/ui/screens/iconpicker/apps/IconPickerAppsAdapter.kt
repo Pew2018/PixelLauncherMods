@@ -90,14 +90,18 @@ class IconPickerAppsAdapter(
     }
 
     private fun ViewHolder.Header.setupHeader(item: Item.Header) = with(binding){
-        with(itemIconAppHeaderSwitch) {
-            text = root.context.getSwitchLabel()
+        val switch = itemIconAppHeaderSwitch
+        itemIconAppHeaderSwitchLabel.apply {
+            text = context.getSwitchLabel()
             typeface = googleSansMedium
-            isChecked = item.shrinkNonAdaptiveIcons
-            lifecycleScope.launchWhenResumed {
-                onClicked().collect {
-                    onShrinkNoneAdaptiveIconsChanged(isChecked)
-                }
+        }
+        switch.isChecked = item.shrinkNonAdaptiveIcons
+        root.setOnClickListener {
+            switch.performClick()
+        }
+        lifecycleScope.launchWhenResumed {
+            switch.onClicked().collect {
+                onShrinkNoneAdaptiveIconsChanged(switch.isChecked)
             }
         }
     }

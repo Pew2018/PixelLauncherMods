@@ -75,11 +75,10 @@
 
         <com.google.android.material.progressindicator.LinearProgressIndicator
             android:id="@+id/container_loading_progress"
+            style="@style/Widget.Material3Expressive.LinearProgressIndicator.Wavy"
             android:layout_width="200dp"
             android:layout_height="wrap_content"
-            android:indeterminate="true"
-            app:trackCornerRadius="4dp"
-            app:trackThickness="8dp" />
+            android:indeterminate="true" />
 
         <TextView
             android:id="@+id/container_loading_label"

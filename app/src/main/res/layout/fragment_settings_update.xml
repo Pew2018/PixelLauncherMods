@@ -82,6 +82,7 @@
     </androidx.core.widget.NestedScrollView>
 
     <com.google.android.material.progressindicator.LinearProgressIndicator
+        style="@style/Widget.Material3Expressive.LinearProgressIndicator.Wavy"
         android:id="@+id/settings_update_progress"
         android:layout_width="200dp"
         android:layout_height="wrap_content"
@@ -89,22 +90,18 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintVertical_chainStyle="packed"
-        app:trackCornerRadius="4dp"
-        app:trackThickness="8dp" />
+        app:layout_constraintVertical_chainStyle="packed" />
 
-    <com.google.android.material.progressindicator.LinearProgressIndicator
+    <com.google.android.material.loadingindicator.LoadingIndicator
+        style="@style/Widget.Material3.LoadingIndicator"
         android:id="@+id/settings_update_progress_indeterminate"
-        android:layout_width="200dp"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="200dp"
-        android:indeterminate="true"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintVertical_chainStyle="packed"
-        app:trackCornerRadius="4dp"
-        app:trackThickness="8dp" />
+        app:layout_constraintVertical_chainStyle="packed" />
 
     <ImageView
         android:id="@+id/settings_update_icon"

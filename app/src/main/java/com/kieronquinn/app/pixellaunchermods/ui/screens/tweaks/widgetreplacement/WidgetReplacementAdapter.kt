@@ -88,15 +88,19 @@ class WidgetReplacementAdapter(
     }
 
     private fun ItemTweaksWidgetReplacementSwitchBinding.setup(item: Item.Switch, holder: ViewHolder) {
-        tweaksWidgetReplacementSwitch.isChecked = item.enabled
-        tweaksWidgetReplacementSwitch.text = if(hideOnly) {
+        val switch = tweaksWidgetReplacementSwitch
+        switch.isChecked = item.enabled
+        tweaksWidgetReplacementSwitchLabel.text = if(hideOnly) {
             root.context.getString(R.string.tweaks_widget_replacement_switch_hide)
         }else{
             root.context.getString(R.string.tweaks_widget_replacement_switch)
         }
+        root.setOnClickListener {
+            switch.performClick()
+        }
         holder.lifecycleScope.launchWhenResumed {
-            tweaksWidgetReplacementSwitch.onClicked().collect {
-                onSwitchChanged(tweaksWidgetReplacementSwitch.isChecked)
+            switch.onClicked().collect {
+                onSwitchChanged(switch.isChecked)
             }
         }
     }

@@ -3,30 +3,55 @@ package com.kieronquinn.app.pixellaunchermods.xposed
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.util.Log
+import android.util.LruCache
 import android.view.View
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
 import io.github.libxposed.api.XposedModuleInterface.PackageReadyParam
+import java.io.File
 import java.lang.reflect.Method
 import java.util.function.Supplier
 
 /**
- * Runs inside Pixel Launcher. Open and close animations draw a full-resolution icon from the
- * app package. When this app has stored a replacement, the animation uses the same home-screen
- * drawable once, so the icon keeps the home size and soft shadow without stacking a second copy.
+ * Runs inside Pixel Launcher and SystemUI.
+ *
+ * Pixel Launcher draws a full-resolution icon from the app package during open and close
+ * animations. When this app has stored a replacement, the FloatingIconView animation uses the
+ * home-screen drawable as well, so close animations and warm launches keep the replaced icon.
+ *
+ * SystemUI draws the system splash starting window used by cold launches. It replaces the
+ * splash icon with the published replacement PNG, so the original splash-screen animation plays
+ * unchanged while showing the custom icon instead of the app's original one.
  */
 class PixelLauncherModsModule : XposedModule() {
 
+    private val splashIconCache = LruCache<String, Bitmap>(8 * 1024 * 1024)
+
+    @Volatile
+    private var systemUiHooked = false
+
     override fun onPackageReady(param: PackageReadyParam) {
-        if (param.packageName != LAUNCHER_PACKAGE) return
-        runCatching { install(param.classLoader) }.onFailure {
-            log(Log.WARN, TAG, "Failed to install animation icon hook", it)
+        when (param.packageName) {
+            LAUNCHER_PACKAGE -> runCatching {
+                installLauncher(param.classLoader)
+            }.onFailure {
+                log(Log.WARN, TAG, "Failed to install animation icon hook", it)
+            }
+            SYSTEMUI_PACKAGE -> runCatching {
+                installSystemUi(param.classLoader)
+            }.onFailure {
+                log(Log.WARN, TAG, "Failed to install splash icon hook", it)
+            }
         }
     }
 
-    private fun install(classLoader: ClassLoader) {
+    private fun installLauncher(classLoader: ClassLoader) {
         val floatingIconView = classLoader.loadClass(FLOATING_ICON_VIEW)
         val setIcon = floatingIconView.declaredMethods.first { method ->
             method.name == "setIcon" &&
@@ -68,6 +93,72 @@ class PixelLauncherModsModule : XposedModule() {
         deoptimizeCallers(classLoader, floatingIconView)
     }
 
+    private fun installSystemUi(classLoader: ClassLoader) {
+        if (systemUiHooked) return
+        val builder = classLoader.loadClass(SPLASH_VIEW_BUILDER)
+        val createIconDrawable = builder.declaredMethods.firstOrNull { method ->
+            method.name == "createIconDrawable" &&
+                method.parameterTypes.size == 3 &&
+                Drawable::class.java.isAssignableFrom(method.parameterTypes[0]) &&
+                method.parameterTypes[1] == Boolean::class.javaPrimitiveType
+        } ?: run {
+            log(Log.WARN, TAG, "Splash createIconDrawable not found")
+            return
+        }
+        createIconDrawable.isAccessible = true
+        hook(createIconDrawable)
+            .setId("plm-splash-icon")
+            .intercept(object : XposedInterface.Hooker {
+                override fun intercept(chain: XposedInterface.Chain): Any? {
+                    val args = chain.args.toTypedArray()
+                    val replaced = runCatching {
+                        replaceSplashIcon(chain.thisObject, args)
+                    }.getOrElse {
+                        log(Log.WARN, TAG, "Splash icon replacement failed", it)
+                        false
+                    }
+                    return if (replaced) chain.proceed(args) else chain.proceed()
+                }
+            })
+        systemUiHooked = true
+    }
+
+    private fun replaceSplashIcon(builder: Any?, args: Array<Any?>): Boolean {
+        val activityInfo = field(builder, "mActivityInfo") as? ActivityInfo ?: return false
+        val component = componentOfActivityInfo(activityInfo) ?: return false
+        val iconFile = AnimationIconSnapshot.fileFor(component)
+        if (!iconFile.isFile) return false
+        val context = field(builder, "mContext") as? Context ?: return false
+        val bitmap = loadSplashBitmap(iconFile) ?: return false
+        args[0] = BitmapDrawable(context.resources, bitmap)
+        // The PNG already contains the shaped icon. Draw it directly instead of applying
+        // an adaptive foreground mask that would shrink or reshape it.
+        args[1] = true
+        if (component == CLOCK_COMPONENT) {
+            log(
+                Log.INFO,
+                TAG,
+                "Splash icon replaced component=$component size=${bitmap.width}x${bitmap.height}"
+            )
+        }
+        return true
+    }
+
+    private fun loadSplashBitmap(iconFile: File): Bitmap? {
+        val key = "${iconFile.absolutePath}:${iconFile.lastModified()}:${iconFile.length()}"
+        splashIconCache.get(key)?.let { return it }
+        val bitmap = BitmapFactory.decodeFile(iconFile.absolutePath) ?: return null
+        splashIconCache.put(key, bitmap)
+        return bitmap
+    }
+
+    private fun componentOfActivityInfo(activityInfo: ActivityInfo): String? {
+        val packageName = activityInfo.packageName ?: return null
+        val name = activityInfo.name ?: return null
+        val className = if (name.startsWith(".")) "$packageName$name" else name
+        return "$packageName/$className"
+    }
+
     private fun deoptimizeCallers(classLoader: ClassLoader, floatingIconView: Class<*>) {
         val names = listOf(
             FLOATING_ICON_VIEW,
@@ -96,8 +187,7 @@ class PixelLauncherModsModule : XposedModule() {
             ?: return Decision(null, "no-context", log = true)
         val tag = originalIcon.tag
         val component = componentOf(tag)
-        val clock = component?.flattenToString() == CLOCK_COMPONENT ||
-            component?.flattenToShortString() == CLOCK_COMPONENT
+        val clock = isClock(component)
         if (component == null) {
             return Decision(null, "no-component tag=${tag?.javaClass?.name ?: "null"}", log = true)
         }
@@ -109,7 +199,7 @@ class PixelLauncherModsModule : XposedModule() {
         if (invoke(bitmapInfo, "isLowRes") as? Boolean == true) {
             return Decision(null, "low-res", log = clock)
         }
-        val source = field(bitmapInfo, "icon") as? android.graphics.Bitmap
+        val source = field(bitmapInfo, "icon") as? Bitmap
             ?: return Decision(null, "no-icon-bitmap", log = clock)
         val bitmap = "config=${source.config} ${source.width}x${source.height} recycled=${source.isRecycled}"
         if (source.isRecycled || source.width <= 1 || source.height <= 1) {
@@ -141,10 +231,13 @@ class PixelLauncherModsModule : XposedModule() {
     private fun windowTypes(view: Any?): String {
         val launcher = field(view, "mLauncher") ?: return "no-launcher"
         val manager = field(launcher, "mAppTransitionManager") ?: return "no-manager"
-        val listener = field(manager, "mStartingWindowListener") ?: return "no-listener"
-        val map = field(listener, "taskStartParams") as? Map<*, *> ?: return "no-map"
+        val map = field(manager, "mTaskStartParams") as? Map<*, *> ?: run {
+            val listener = field(manager, "mStartingWindowListener") ?: return "no-listener"
+            field(listener, "taskStartParams") as? Map<*, *> ?: return "no-map"
+        }
         val types = map.values.mapNotNull { entry ->
             field(entry, "windowType")?.toString()
+                ?: (entry as? android.util.Pair<*, *>)?.first?.toString()
         }
         return if (types.isEmpty()) "empty" else types.joinToString(",")
     }
@@ -155,6 +248,11 @@ class PixelLauncherModsModule : XposedModule() {
         val log: Boolean,
         val bitmap: String = "-"
     )
+
+    private fun isClock(component: ComponentName?): Boolean {
+        return component?.flattenToString() == CLOCK_COMPONENT ||
+            component?.flattenToShortString() == CLOCK_COMPONENT
+    }
 
     private fun componentOf(tag: Any?): ComponentName? {
         if (tag == null) return null
@@ -189,7 +287,10 @@ class PixelLauncherModsModule : XposedModule() {
     private companion object {
         private const val TAG = "PixelLauncherMods"
         private const val LAUNCHER_PACKAGE = "com.google.android.apps.nexuslauncher"
+        private const val SYSTEMUI_PACKAGE = "com.android.systemui"
         private const val FLOATING_ICON_VIEW = "com.android.launcher3.views.FloatingIconView"
+        private const val SPLASH_VIEW_BUILDER =
+            "com.android.wm.shell.startingsurface.SplashscreenContentDrawer\$SplashViewBuilder"
         private const val CLOCK_COMPONENT =
             "com.google.android.deskclock/com.android.deskclock.DeskClock"
     }
