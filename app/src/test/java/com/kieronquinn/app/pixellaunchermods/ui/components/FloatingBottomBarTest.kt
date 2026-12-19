@@ -13,6 +13,14 @@ class FloatingBottomBarTest {
     private val destinations = listOf(apps, shortcuts, tweaks, options)
 
     @Test
+    fun `bottom bar exposes four distinct destinations`() {
+        assertEquals(4, bottomBarDestinations.size)
+        assertEquals(4, bottomBarDestinations.map { it.destinationId }.toSet().size)
+        assertEquals(4, bottomBarDestinations.map { it.labelRes }.toSet().size)
+        assertEquals(4, bottomBarDestinations.map { it.iconRes }.toSet().size)
+    }
+
+    @Test
     fun `selects tab whose graph is the current destination`() {
         val selected = resolveSelectedDestination(
             currentSelectedId = apps.destinationId,
